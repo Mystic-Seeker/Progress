@@ -613,6 +613,26 @@
       });
     });
 
+    // Fixed-day habits: 6 PM on the evening before, for the next 12 weeks.
+    trackerData.goals.filter(g => hasFixedDays(g) && g.remindBefore !== false).forEach(goal => {
+      for (let ahead = 1; ahead <= 84; ahead++) {
+        const day = new Date();
+        day.setDate(day.getDate() + ahead);
+        if (!goal.days.includes((day.getDay() + 6) % 7)) continue;
+        const at = new Date(day);
+        at.setDate(at.getDate() - 1);
+        at.setHours(18, 0, 0, 0);
+        if (at.getTime() <= now) continue;
+        list.push({
+          id: notificationId(`${goal.id}@${getDayDateKey(day)}`),
+          title: `Tomorrow: ${goal.name}`,
+          body: `Planned for ${DAY_SHORT[(day.getDay() + 6) % 7]}, ${formatShortDate(day)}.`,
+          channelId: CHANNEL_ID,
+          schedule: { at, allowWhileIdle: true }
+        });
+      }
+    });
+
     list.sort((a, b) => a.schedule.at - b.schedule.at);
     if (list.length) await LN.schedule({ notifications: list.slice(0, 400) });
     localStorage.setItem('progress_late_alerts', JSON.stringify(lateSent.slice(-100)));
@@ -872,7 +892,64 @@
   };
 
   // --- STREAK CALCULATION ---
+  // --- Fixed-day habits (0 = Monday ... 6 = Sunday; no days means any day) ---
+  const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const SWATCHES = [['#2F7F78', 'Teal'], ['#3B6EA8', 'Blue'], ['#6B5CA5', 'Violet'], ['#B4536A', 'Rose'], ['#B7791F', 'Amber'], ['#4F7F52', 'Green'], ['#4B5563', 'Slate']];
+  let selectedDays = new Set();
+
+  function hasFixedDays(goal) {
+    return Array.isArray(goal.days) && goal.days.length > 0;
+  }
+
+  function isScheduled(goal, dayIndex) {
+    return !hasFixedDays(goal) || goal.days.includes(dayIndex);
+  }
+
+  function renderDayChips() {
+    const box = document.getElementById('goalDayChips');
+    box.innerHTML = DAY_SHORT.map((label, i) => `
+      <button type="button" data-day="${i}" aria-pressed="${selectedDays.has(i)}" class="h-9 rounded-lg text-[11px] font-bold border touch-btn ${
+        selectedDays.has(i) ? 'bg-coffee-800 border-coffee-800 text-cream-50' : 'bg-white border-cream-300 text-coffee-700'
+      }">${label}</button>`).join('');
+
+    const target = document.getElementById('goalTargetInput');
+    target.disabled = selectedDays.size > 0;
+    if (selectedDays.size > 0) target.value = selectedDays.size;
+
+    // Only the Android app can ring a reminder, so the web version hides the option.
+    const row = document.getElementById('goalRemindRow');
+    const show = Boolean(NATIVE) && selectedDays.size > 0;
+    row.classList.toggle('hidden', !show);
+    row.classList.toggle('flex', show);
+  }
+
+  function renderSwatches() {
+    const input = document.getElementById('goalColorInput');
+    document.getElementById('colorSwatches').innerHTML = SWATCHES.map(([value, label]) => `
+      <button type="button" data-color="${value}" title="${label}" aria-label="${label}" aria-pressed="${input.value === value}"
+        class="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs touch-btn"
+        style="background-color:${value};${input.value === value ? `box-shadow:0 0 0 2px #fff,0 0 0 4px ${value}` : ''}">
+        ${input.value === value ? '<i class="fa-solid fa-check"></i>' : ''}
+      </button>`).join('');
+  }
+
+  function fixedDayStreak(goal) {
+    let streak = 0;
+    const day = new Date();
+    day.setHours(12, 0, 0, 0);
+    for (let back = 0; back < 370; back++, day.setDate(day.getDate() - 1)) {
+      const index = (day.getDay() + 6) % 7;
+      if (!goal.days.includes(index)) continue;
+      const done = ((trackerData.logs[getWeekKey(day)] || {})[goal.id] || [])[index] === 1;
+      if (done) streak++;
+      else if (back > 0) break;
+    }
+    return streak;
+  }
+
   function calculateHabitStreak(goalId) {
+    const goal = trackerData.goals.find(g => g.id === goalId);
+    if (goal && hasFixedDays(goal)) return fixedDayStreak(goal);
     const today = new Date();
     let currentDay = today.getDay();
     let dayIdx = currentDay === 0 ? 6 : currentDay - 1;
@@ -1065,12 +1142,12 @@
 
     // 2. Habits for this day list
     const habitsList = document.getElementById('dayHabitsList');
-    const goals = trackerData.goals;
     const weekLogs = getCurrentWeekLogs();
+    const goals = trackerData.goals.filter(g => isScheduled(g, activeDayIndex) || (weekLogs[g.id] || [])[activeDayIndex] === 1);
 
     let completedHabitsCount = 0;
     if (goals.length === 0) {
-      habitsList.innerHTML = '<p class="text-xs text-coffee-400 italic text-center py-2">No habits configured yet.</p>';
+      habitsList.innerHTML = '<p class="text-xs text-coffee-400 italic text-center py-2">No habits for this day.</p>';
     } else {
       habitsList.innerHTML = goals.map(g => {
         const logs = weekLogs[g.id] || [0,0,0,0,0,0,0];
@@ -1330,6 +1407,7 @@
                 </div>
                 <div class="text-[9px] text-coffee-500 font-bold flex items-center gap-1.5 flex-wrap">
                   <span class="px-1.5 py-0.2 rounded bg-cream-100 text-coffee-700">${goal.category}</span>
+                  ${hasFixedDays(goal) ? `<span class="px-1.5 py-0.2 rounded bg-cream-100 text-coffee-700">${goal.days.map(i => DAY_SHORT[i]).join(', ')}</span>` : ''}
                   ${goal.timeOfDay && goal.timeOfDay !== 'Anytime' ? `<span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800">${goal.timeOfDay}</span>` : ''}
                   ${habitStreak > 0 ? `<span class="text-caramel-600 font-extrabold flex items-center gap-0.5"><i class="fa-solid fa-fire text-amber-600 text-[8px]"></i> ${habitStreak}d</span>` : ''}
                 </div>
@@ -1353,17 +1431,19 @@
             ${logs.map((isTicked, idx) => {
               const ticked = isTicked === 1;
               const isToday = isThisActualWeek && (idx === todayIndex);
+              const off = !ticked && !isScheduled(goal, idx);
 
               return `
                 <button 
                   onclick="window.toggleTick('${goal.id}', ${idx})"
-                  title="${dayFull[idx]}: Click to toggle"
+                  title="${dayFull[idx]}: ${off ? 'Not planned' : 'Click to toggle'}"
+                  ${off ? 'disabled' : ''}
                   class="h-10 rounded-xl flex flex-col items-center justify-center transition-all transform active:scale-90 touch-btn border ${
                     ticked 
                       ? 'shadow-2xs text-cream-50 font-black' 
                       : 'bg-cream-50 border-cream-200/80 text-coffee-600 hover:bg-cream-100'
                   } ${isToday && !ticked ? 'ring-1.5 ring-caramel-500/80 border-caramel-400' : ''}"
-                  style="${ticked ? `background-color: ${themeColor}; border-color: ${themeColor};` : ''}"
+                  style="${ticked ? `background-color: ${themeColor}; border-color: ${themeColor};` : off ? 'opacity:0.3;' : ''}"
                 >
                   <span class="text-[9px] font-bold opacity-75 leading-none mb-0.5">${dayLabels[idx]}</span>
                   ${ticked 
@@ -1654,6 +1734,8 @@
       catInput.value = goalObj.category || 'Habit';
       timeInput.value = goalObj.timeOfDay || 'Anytime';
       colorInput.value = goalObj.color || BROWN_PALETTE.espresso;
+      selectedDays = new Set(goalObj.days || []);
+      document.getElementById('goalRemindInput').checked = goalObj.remindBefore !== false;
     } else {
       title.textContent = 'Add New Habit';
       idInput.value = '';
@@ -1661,8 +1743,12 @@
       targetInput.value = 5;
       catInput.value = 'Habit';
       timeInput.value = 'Anytime';
-      colorInput.value = BROWN_PALETTE.espresso;
+      colorInput.value = SWATCHES[0][0];
+      selectedDays = new Set();
+      document.getElementById('goalRemindInput').checked = true;
     }
+    renderDayChips();
+    renderSwatches();
     showModal('goalModal', 'goalModalCard');
   }
 
@@ -1878,7 +1964,24 @@
         document.getElementById('goalCategoryInput').value = chip.dataset.cat;
         document.getElementById('goalTimeInput').value = chip.dataset.time || 'Anytime';
         document.getElementById('goalTargetInput').value = chip.dataset.target || 5;
+        selectedDays = new Set(chip.dataset.days ? chip.dataset.days.split(',').map(Number) : []);
+        renderDayChips();
       });
+    });
+
+    document.getElementById('goalDayChips').addEventListener('click', (e) => {
+      const button = e.target.closest('[data-day]');
+      if (!button) return;
+      const day = Number(button.dataset.day);
+      if (!selectedDays.delete(day)) selectedDays.add(day);
+      renderDayChips();
+    });
+
+    document.getElementById('colorSwatches').addEventListener('click', (e) => {
+      const button = e.target.closest('[data-color]');
+      if (!button) return;
+      document.getElementById('goalColorInput').value = button.dataset.color;
+      renderSwatches();
     });
 
     // Weekly Note Auto-Save
@@ -1915,6 +2018,8 @@
       const category = document.getElementById('goalCategoryInput').value;
       const timeOfDay = document.getElementById('goalTimeInput').value;
       const color = document.getElementById('goalColorInput').value;
+      const days = [...selectedDays].sort((a, b) => a - b);
+      const remindBefore = document.getElementById('goalRemindInput').checked;
 
       if (id) {
         const goal = trackerData.goals.find(g => g.id === id);
@@ -1924,6 +2029,8 @@
           goal.category = category;
           goal.timeOfDay = timeOfDay;
           goal.color = color;
+          goal.days = days;
+          goal.remindBefore = remindBefore;
         }
       } else {
         trackerData.goals.push({
@@ -1932,7 +2039,9 @@
           target,
           category,
           timeOfDay,
-          color
+          color,
+          days,
+          remindBefore
         });
       }
 

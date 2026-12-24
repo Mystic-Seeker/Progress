@@ -7,12 +7,12 @@
   
   <!-- Mobile Web App & PWA Settings -->
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="icon" type="image/png" href="icon-v3-192.png">
   <meta name="theme-color" content="#3D2A1C">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Progress">
-  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-v3.png">
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -119,7 +119,7 @@
     <!-- TOP APP BAR (CLEAN & MINIMAL) -->
     <header class="flex items-center justify-between py-1.5 mb-2.5">
       <div class="flex items-center gap-2.5">
-        <img src="icon-192.png" alt="Progress" class="w-9 h-9 rounded-xl shadow-xs object-cover border border-coffee-900/10">
+        <img src="icon-v3-192.png" alt="Progress" class="w-9 h-9 rounded-xl shadow-xs object-cover border border-coffee-900/10">
         <div>
           <div class="flex items-center gap-1.5">
             <h1 class="text-base font-extrabold text-coffee-900 tracking-tight leading-tight">Progress</h1>
@@ -430,7 +430,7 @@
             </div>
             <span class="text-[10px] font-bold text-coffee-500" id="dayEventsCount">0 events</span>
           </div>
-          <p class="text-[11px] text-coffee-600 mb-3">Tasks with time will <span class="font-bold text-coffee-900">remind you 1 hour before</span>!</p>
+          <p class="text-[11px] text-coffee-600 mb-3">Save an event to your phone calendar to get an alert <span class="font-bold text-coffee-900">1 hour before</span>.</p>
 
           <!-- Input to add event with time & 1-hour alert checkbox -->
           <form id="addEventForm" class="space-y-2 mb-3 bg-cream-50 p-2.5 rounded-xl border border-cream-200">
@@ -444,7 +444,7 @@
             <div class="flex items-center justify-between gap-2">
               <label class="flex items-center gap-1.5 text-[11px] font-bold text-coffee-700 cursor-pointer whitespace-nowrap">
                 <input type="checkbox" id="newEventAlertCheckbox" checked class="accent-coffee-800 rounded">
-                <span>Alert 1h before</span>
+                <span>Add to calendar</span>
               </label>
 
               <button type="submit" class="bg-coffee-800 hover:bg-coffee-900 text-cream-50 text-xs font-bold px-5 py-2 rounded-lg shadow-2xs touch-btn whitespace-nowrap">
@@ -668,7 +668,7 @@
       } catch (err) {}
     };
   </script>
-  <script src="app.js?v=20261110_v9"></script>
+  <script src="app.js?v=20261224_v11"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

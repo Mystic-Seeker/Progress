@@ -348,8 +348,8 @@
 
     const options = {
       body,
-      icon: 'icon-192.png',
-      badge: 'icon-192.png',
+      icon: 'icon-v3-192.png',
+      badge: 'badge-96.png',
       vibrate: [250, 100, 250, 100, 300],
       tag: 'event-reminder-' + Date.now(),
       renotify: true,
@@ -517,62 +517,45 @@
     }
   }
 
-  // --- 1-Tap Phone Calendar Alarm Sync (Google Calendar + .ICS file) ---
-  window.downloadEventCalendar = function (eventId, dateKey) {
-    const events = trackerData.dayEvents[dateKey] || [];
-    const evt = events.find(e => e.id === eventId);
+  // --- Phone Calendar Alert ---
+  // A closed web app cannot run timers, so the phone's calendar does the reminding.
+  // iPhone gets a calendar file with a built-in 1-hour alarm. Other phones open
+  // Google Calendar, which applies your default notification time to the event.
+  window.openEventCalendar = function (eventId, dateKey) {
+    const evt = (trackerData.dayEvents[dateKey] || []).find(e => e.id === eventId);
     if (!evt || !evt.time) return;
 
     const [year, month, day] = dateKey.split('-').map(Number);
     const [hours, minutes] = evt.time.split(':').map(Number);
+    const start = new Date(year, month - 1, day, hours, minutes);
+    const end = new Date(start.getTime() + 30 * 60 * 1000);
+    const stamp = d => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
 
-    const pad = n => String(n).padStart(2, '0');
-    const startStr = `${year}${pad(month)}${pad(day)}T${pad(hours)}${pad(minutes)}00`;
-    const endMinutes = (minutes + 60) % 60;
-    const endHours = hours + Math.floor((minutes + 60) / 60);
-    const endStr = `${year}${pad(month)}${pad(day)}T${pad(endHours)}${pad(endMinutes)}00`;
+    const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-    // 1. Standard .ics file download with 1-Hour alarm trigger (-PT60M)
-    const startDate = new Date(year, month - 1, day, hours, minutes);
-    const endDate = new Date(startDate.getTime() + 60 * 60 * 1000); // 1 hr duration
-
-    function formatICSDate(date) {
-      return date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+    if (!isApple) {
+      window.open('https://calendar.google.com/calendar/render?action=TEMPLATE' +
+        `&text=${encodeURIComponent(evt.title)}&dates=${stamp(start)}/${stamp(end)}` +
+        `&details=${encodeURIComponent('Added from Progress')}`, '_blank');
+      return;
     }
 
-    const icsContent = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//Weekly Progress Tracker//EN',
-      'BEGIN:VEVENT',
-      `UID:${eventId}@weeklytracker.app`,
-      `DTSTAMP:${formatICSDate(new Date())}`,
-      `DTSTART:${formatICSDate(startDate)}`,
-      `DTEND:${formatICSDate(endDate)}`,
-      `SUMMARY:${evt.title}`,
-      `DESCRIPTION:Event from Progress Habit Tracker`,
-      'BEGIN:VALARM',
-      'TRIGGER:-PT60M', // 1 HOUR BEFORE ALARM
-      'ACTION:DISPLAY',
-      `DESCRIPTION:1 Hour Reminder: ${evt.title}`,
-      'END:VALARM',
-      'END:VEVENT',
-      'END:VCALENDAR'
+    const title = evt.title.replace(/[\\;,]/g, '\\$&');
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Progress//EN',
+      'BEGIN:VEVENT', `UID:${eventId}@progress`, `DTSTAMP:${stamp(new Date())}`,
+      `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`, `SUMMARY:${title}`,
+      'BEGIN:VALARM', 'TRIGGER:-PT60M', 'ACTION:DISPLAY', `DESCRIPTION:${title}`, 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'
     ].join('\r\n');
 
-    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
     const link = document.createElement('a');
-    link.href = window.URL.createObjectURL(blob);
-    link.setAttribute('download', `${evt.title.replace(/\s+/g, '_')}_1h_alarm.ics`);
+    link.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+    link.download = 'reminder.ics';
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
-
-    // Option to open Google Calendar directly
-    const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(evt.title)}&dates=${startStr}/${endStr}&details=${encodeURIComponent('Progress App Reminder: ' + evt.title)}`;
-    if (confirm(`1-Hour Alarm file downloaded for your phone calendar!\n\nTap OK to also open in Google Calendar directly.`)) {
-      window.open(gcalUrl, '_blank');
-    }
+    link.remove();
   };
 
   // --- Date & Time Utilities ---
@@ -745,6 +728,7 @@
     renderDayViewModalContent();
     renderDayPickerRow();
     checkUpcomingEventReminders();
+    return { evt: events[events.length - 1], dateKey };
   };
 
   window.toggleDayEvent = function (eventId) {
@@ -958,6 +942,10 @@
                   </span>
                 </div>
               </div>
+            </button>
+
+            <button onclick="window.openEventCalendar('${evt.id}', '${dateKey}')" class="p-1.5 text-coffee-500 hover:text-coffee-900 touch-btn ml-2 shrink-0" title="Add to phone calendar">
+              <i class="fa-solid fa-calendar-plus text-xs"></i>
             </button>
 
             <button onclick="window.deleteDayEvent('${evt.id}')" class="p-1.5 text-coffee-400 hover:text-rose-700 touch-btn ml-2 shrink-0" title="Delete">
@@ -1730,7 +1718,12 @@
       const timeInput = document.getElementById('newEventTimeInput');
       const alertCheck = document.getElementById('newEventAlertCheckbox');
 
-      window.addDayEvent(input.value, timeInput.value, alertCheck.checked);
+      const added = window.addDayEvent(input.value, timeInput.value, alertCheck.checked);
+      // Must run inside the tap, otherwise the phone blocks the calendar window.
+      if (added && alertCheck.checked) {
+        const startsAt = new Date(`${added.dateKey}T${added.evt.time}:00`);
+        if (startsAt > new Date()) window.openEventCalendar(added.evt.id, added.dateKey);
+      }
       input.value = '';
 
       // Ask for notification permission if not yet decided

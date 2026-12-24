@@ -1,12 +1,12 @@
 // Service Worker for Weekly Progress Tracker with Notifications (v8 - Network-First)
-const CACHE_NAME = 'weekly-tracker-v9';
+const CACHE_NAME = 'weekly-tracker-v11';
 const ASSETS = [
   './',
   './index.html',
   './app.js',
   './manifest.json',
-  './icon-192.png',
-  './icon-512.png'
+  './icon-v3-192.png',
+  './icon-v3-512.png'
 ];
 
 self.addEventListener('install', (e) => {
@@ -119,8 +119,8 @@ async function checkRemindersInWorker() {
         const label = `${hour12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
         await self.registration.showNotification(`⏰ 1-Hour Reminder: ${evt.title}`, {
           body: `Event starts in ${diffMin} minutes (at ${label})!`,
-          icon: 'icon-192.png',
-          badge: 'icon-192.png',
+          icon: 'icon-v3-192.png',
+          badge: 'icon-v3-192.png',
           vibrate: [250, 100, 250, 100, 300],
           tag: 'event-' + evt.id,
           renotify: true,

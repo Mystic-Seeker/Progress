@@ -320,6 +320,7 @@
 
   // --- Notification System ---
   function requestNotificationPermission(showFeedback = false) {
+    if (NATIVE) { enableNativeAlerts(); return; }
     if (!('Notification' in window)) {
       alert('Notifications are not supported in this browser.');
       return;
@@ -381,7 +382,7 @@
   function updateNotificationUI() {
     const bellIcon = document.getElementById('notifyBellIcon');
     const modalBtn = document.getElementById('modalNotifyBtn');
-    const isGranted = ('Notification' in window) && Notification.permission === 'granted';
+    const isGranted = NATIVE ? nativeAllowed : ('Notification' in window) && Notification.permission === 'granted';
 
     if (isGranted) {
       bellIcon.className = 'fa-solid fa-bell text-xs text-amber-600';
@@ -558,6 +559,111 @@
     link.remove();
   };
 
+  // --- Android App (APK) ---
+  // Inside the installed app, Android itself holds the alarm, so it rings with the app closed.
+  // In a normal browser NATIVE is null and nothing in this section runs.
+  const NATIVE = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()
+    ? window.Capacitor.Plugins : null;
+  const CHANNEL_ID = 'event-reminders';
+  let nativeAllowed = false;
+  let nativeQueue = Promise.resolve();
+  let nativeTimer = null;
+
+  function notificationId(text) {
+    let h = 0;
+    for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) | 0;
+    return (Math.abs(h) % 2000000000) + 1;
+  }
+
+  async function syncNativeAlarms() {
+    const LN = NATIVE.LocalNotifications;
+    nativeAllowed = (await LN.checkPermissions()).display === 'granted';
+    updateNotificationUI();
+    if (!nativeAllowed) return;
+
+    await LN.createChannel({ id: CHANNEL_ID, name: 'Event reminders', importance: 5, visibility: 1, vibration: true });
+    const pending = (await LN.getPending()).notifications;
+    if (pending.length) await LN.cancel({ notifications: pending.map(n => ({ id: n.id })) });
+
+    // Events added less than 1 hour ahead are alerted once, straight away.
+    let lateSent = [];
+    try { lateSent = JSON.parse(localStorage.getItem('progress_late_alerts')) || []; } catch (e) {}
+
+    const now = Date.now();
+    const list = [];
+    Object.entries(trackerData.dayEvents || {}).forEach(([dateKey, events]) => {
+      events.forEach(evt => {
+        if (evt.completed || !evt.time || evt.alertOneHour === false) return;
+        const start = new Date(`${dateKey}T${evt.time}:00`).getTime();
+        if (!(start > now)) return;
+        let at = start - 60 * 60 * 1000;
+        if (at <= now + 2000) {
+          const key = `${evt.id}@${start}`;
+          if (lateSent.includes(key)) return;
+          lateSent.push(key);
+          at = now + 5000;
+        }
+        list.push({
+          id: notificationId(evt.id),
+          title: `⏰ ${evt.title}`,
+          body: `Starts at ${formatTimeDisplay(evt.time)}`,
+          channelId: CHANNEL_ID,
+          schedule: { at: new Date(at), allowWhileIdle: true }
+        });
+      });
+    });
+
+    list.sort((a, b) => a.schedule.at - b.schedule.at);
+    if (list.length) await LN.schedule({ notifications: list.slice(0, 400) });
+    localStorage.setItem('progress_late_alerts', JSON.stringify(lateSent.slice(-100)));
+  }
+
+  function scheduleNativeSync() {
+    clearTimeout(nativeTimer);
+    nativeTimer = setTimeout(() => {
+      nativeQueue = nativeQueue.then(syncNativeAlarms).catch(err => console.warn('Alarm sync failed', err));
+    }, 300);
+  }
+
+  async function enableNativeAlerts() {
+    const result = await NATIVE.LocalNotifications.requestPermissions();
+    if (result.display !== 'granted') {
+      alert('Notifications are off. Open phone Settings > Apps > Progress > Notifications and turn them on.');
+    }
+    scheduleNativeSync();
+  }
+
+  async function testNativeAlert() {
+    const LN = NATIVE.LocalNotifications;
+    if ((await LN.checkPermissions()).display !== 'granted') return enableNativeAlerts();
+    await LN.createChannel({ id: CHANNEL_ID, name: 'Event reminders', importance: 5, visibility: 1, vibration: true });
+    await LN.schedule({ notifications: [{
+      id: 2000000001, title: '⏰ Test reminder', body: 'Alerts are working.',
+      channelId: CHANNEL_ID, schedule: { at: new Date(Date.now() + 60000), allowWhileIdle: true }
+    }] });
+    alert('Close the app now. The test notification should arrive in 1 minute.');
+  }
+
+  async function shareBackup(fileName, text) {
+    try {
+      const { uri } = await NATIVE.Filesystem.writeFile({ path: fileName, data: text, directory: 'CACHE', encoding: 'utf8' });
+      await NATIVE.Share.share({ title: fileName, files: [uri] });
+    } catch (err) {
+      if (!/cancel/i.test(err.message || '')) alert('Could not share the backup: ' + err.message);
+    }
+  }
+
+  function setUpNativeScreen() {
+    const style = document.createElement('style');
+    style.textContent = 'body{padding-top:var(--safe-area-inset-top,env(safe-area-inset-top))}[title="Add to phone calendar"]{display:none}';
+    document.head.appendChild(style);
+    const label = document.querySelector('#newEventAlertCheckbox + span');
+    if (label) label.textContent = 'Alert 1h before';
+    const hint = document.getElementById('addEventForm').previousElementSibling;
+    if (hint) hint.textContent = 'Events with the alert ticked notify you 1 hour before.';
+    enableNativeAlerts();
+  }
+
   // --- Date & Time Utilities ---
   function getMonday(date) {
     const d = new Date(date);
@@ -681,7 +787,8 @@
     } catch (e) {
       console.error('Failed to save to localStorage', e);
     }
-    if (typeof syncRemindersToWorker === 'function') syncRemindersToWorker();
+    if (NATIVE) scheduleNativeSync();
+    else if (typeof syncRemindersToWorker === 'function') syncRemindersToWorker();
   }
 
   function getCurrentWeekLogs() {
@@ -1639,6 +1746,7 @@
     const modalTestBtn = document.getElementById('modalTestNotifyBtn');
     if (modalTestBtn) {
       modalTestBtn.addEventListener('click', () => {
+        if (NATIVE) { testNativeAlert(); return; }
         if (!('Notification' in window)) {
           alert('Notifications are not supported in this browser.');
           return;
@@ -1720,7 +1828,7 @@
 
       const added = window.addDayEvent(input.value, timeInput.value, alertCheck.checked);
       // Must run inside the tap, otherwise the phone blocks the calendar window.
-      if (added && alertCheck.checked) {
+      if (added && alertCheck.checked && !NATIVE) {
         const startsAt = new Date(`${added.dateKey}T${added.evt.time}:00`);
         if (startsAt > new Date()) window.openEventCalendar(added.evt.id, added.dateKey);
       }
@@ -1886,6 +1994,10 @@
       const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(trackerData, null, 2));
       const dlAnchor = document.createElement('a');
       const dateStr = new Date().toISOString().slice(0, 10);
+      if (NATIVE) {
+        shareBackup(`progress-backup-${dateStr}.json`, JSON.stringify(trackerData, null, 2));
+        return;
+      }
       dlAnchor.setAttribute('href', dataStr);
       dlAnchor.setAttribute('download', `weekly-progress-v6-${dateStr}.json`);
       dlAnchor.click();
@@ -1943,7 +2055,9 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       applyWorkerNotifiedFlags().then(checkUpcomingEventReminders);
+      if (NATIVE) scheduleNativeSync();
     }
   });
 
+  if (NATIVE) setUpNativeScreen();
 })();

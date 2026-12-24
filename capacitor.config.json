@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.mysticseeker.progress",
+  "appName": "Progress",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_progress",
+      "iconColor": "#1B3A2C"
+    }
+  }
+}

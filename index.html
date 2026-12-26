@@ -586,6 +586,21 @@
           <div id="dayClassList"></div>
         </div>
 
+        <!-- RECURRING HABITS FOR THIS DAY -->
+        <div class="bg-white rounded-2xl p-3.5 border border-cream-300 shadow-2xs">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-1.5">
+              <i class="fa-solid fa-list-check text-coffee-700 text-xs"></i>
+              <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900">Habits for this Day</h4>
+            </div>
+            <span class="text-[10px] text-coffee-500 font-semibold">Tap to tick ✓</span>
+          </div>
+          
+          <div id="dayHabitsList" class="space-y-2">
+            <!-- Dynamic habits list with big tick buttons for today -->
+          </div>
+        </div>
+
         <!-- SPECIFIC EVENTS FOR THIS DAY ONLY WITH 1-HOUR REMINDER -->
         <div class="bg-white rounded-2xl p-3.5 border border-cream-300 shadow-2xs">
           <div class="flex items-center justify-between mb-1.5">
@@ -622,21 +637,6 @@
             <!-- Events rendered here -->
           </div>
           <p id="noEventsMsg" class="text-xs text-coffee-400 italic text-center py-2 hidden">No specific events for this day.</p>
-        </div>
-
-        <!-- RECURRING HABITS FOR THIS DAY -->
-        <div class="bg-white rounded-2xl p-3.5 border border-cream-300 shadow-2xs">
-          <div class="flex items-center justify-between mb-2">
-            <div class="flex items-center gap-1.5">
-              <i class="fa-solid fa-list-check text-coffee-700 text-xs"></i>
-              <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900">Habits for this Day</h4>
-            </div>
-            <span class="text-[10px] text-coffee-500 font-semibold">Tap to tick ✓</span>
-          </div>
-          
-          <div id="dayHabitsList" class="space-y-2">
-            <!-- Dynamic habits list with big tick buttons for today -->
-          </div>
         </div>
 
         <!-- NOTES FOR THIS DAY -->
@@ -774,8 +774,43 @@
         </div>
         <button id="closeCollegeModal" class="text-coffee-600 text-xl p-1 touch-btn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <div class="p-4 space-y-3 overflow-y-auto">
-        <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
+      <div class="flex gap-1.5 px-4 pt-3" role="tablist">
+        <button type="button" role="tab" data-college-tab="tabTimetable">Timetable</button>
+        <button type="button" role="tab" data-college-tab="tabExams">My exams</button>
+        <button type="button" role="tab" data-college-tab="tabCalendar">Calendar</button>
+      </div>
+      <div id="collegeScroll" class="p-4 overflow-y-auto">
+        <div id="tabTimetable" class="space-y-3">
+          <label class="college-alert flex items-center gap-2 bg-white rounded-2xl p-3.5 border border-cream-200 text-xs font-bold text-coffee-800"><input type="checkbox" id="classAlertToggle" class="accent-coffee-800"> Alert 10 minutes before each class</label>
+          <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">My weekly classes</h4>
+            <div id="collegeWeek"></div>
+          </div>
+          <form id="addClassForm" class="bg-white rounded-2xl p-3.5 border border-cream-200 space-y-2">
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900">Add a class</h4>
+            <input type="text" id="className" required maxlength="50" placeholder="Class name" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900">
+            <select id="classDay" aria-label="Day" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900">
+              <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+              <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option>
+            </select>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="text-[10px] font-bold text-coffee-500">Starts<input type="time" id="classStart" required class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
+              <label class="text-[10px] font-bold text-coffee-500">Ends<input type="time" id="classEnd" required class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
+            </div>
+            <input type="text" id="classRoom" maxlength="30" placeholder="Room (optional)" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900">
+            <button type="submit" id="classSubmit" class="w-full py-2 rounded-xl text-xs font-bold bg-coffee-800 text-cream-50 touch-btn">+ Add class</button>
+            <button type="button" id="classCancel" class="hidden w-full py-2 rounded-xl text-xs font-bold border border-cream-300 text-coffee-800 touch-btn">Cancel editing</button>
+          </form>
+          <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-2">Official timetable</h4>
+            <button type="button" data-doc="timetable.jpg" class="w-full text-left touch-btn">
+              <img src="timetable.jpg" alt="Section B timetable" loading="lazy" class="w-full rounded-xl border border-cream-300" style="background:#fff">
+              <span class="block text-[10px] font-bold text-coffee-500 mt-1 mb-2">Section B timetable · tap to zoom</span>
+            </button>
+          </div>
+        </div>
+        <div id="tabExams" class="space-y-3 hidden">
+          <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
           <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-2">🎯 My exams</h4>
           <form id="addExamForm" class="space-y-2 mb-2">
             <input type="text" id="examName" required maxlength="60" placeholder="Exam name (e.g. SSC JE, ESE)" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900">
@@ -793,24 +828,36 @@
           </form>
           <div id="myExamList"></div>
         </div>
-        <div id="collegeAlerts" class="bg-white rounded-2xl p-3.5 border border-cream-200 space-y-2 text-xs font-bold text-coffee-800">
-          <label class="flex items-center gap-2"><input type="checkbox" id="classAlertToggle" class="accent-coffee-800"> Alert 10 minutes before each class</label>
-          <label class="flex items-center gap-2"><input type="checkbox" id="dateAlertToggle" class="accent-coffee-800"> Alert the day before exams, holidays and working Saturdays</label>
         </div>
-        <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
-          <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">Weekly timetable</h4>
-          <div id="collegeWeek"></div>
-        </div>
-        <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
-          <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">Upcoming dates</h4>
-          <div id="collegeDates"></div>
-        </div>
-        <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
-          <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">My courses</h4>
-          <div id="collegeCourses"></div>
+        <div id="tabCalendar" class="space-y-3 hidden">
+          <label class="college-alert flex items-center gap-2 bg-white rounded-2xl p-3.5 border border-cream-200 text-xs font-bold text-coffee-800"><input type="checkbox" id="dateAlertToggle" class="accent-coffee-800"> Alert the day before exams, holidays and working Saturdays</label>
+          <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-2">Full academic calendar</h4>
+            <button type="button" data-doc="calendar-1.jpg" class="w-full text-left touch-btn">
+              <img src="calendar-1.jpg" alt="Month-wise calendar" loading="lazy" class="w-full rounded-xl border border-cream-300" style="background:#fff">
+              <span class="block text-[10px] font-bold text-coffee-500 mt-1 mb-2">Month-wise calendar · tap to zoom</span>
+            </button>
+            <button type="button" data-doc="calendar-2.jpg" class="w-full text-left touch-btn">
+              <img src="calendar-2.jpg" alt="All 40 activities" loading="lazy" class="w-full rounded-xl border border-cream-300" style="background:#fff">
+              <span class="block text-[10px] font-bold text-coffee-500 mt-1 mb-2">All 40 activities · tap to zoom</span>
+            </button>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">Upcoming dates</h4>
+            <div id="collegeDates"></div>
+          </div>
         </div>
       </div>
     </div>
+  </div>
+
+  <div id="docViewer" class="hidden fixed inset-0 flex flex-col" style="z-index:70;background:#111">
+    <div class="flex items-center justify-end gap-2 p-3" style="padding-top:max(0.75rem, var(--safe-area-inset-top, env(safe-area-inset-top)))">
+      <button type="button" id="docZoomOut" class="w-10 h-10 rounded-xl bg-white text-coffee-900 touch-btn" aria-label="Zoom out"><i class="fa-solid fa-minus"></i></button>
+      <button type="button" id="docZoomIn" class="w-10 h-10 rounded-xl bg-white text-coffee-900 touch-btn" aria-label="Zoom in"><i class="fa-solid fa-plus"></i></button>
+      <button type="button" id="docClose" class="w-10 h-10 rounded-xl bg-white text-coffee-900 touch-btn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="flex-1 overflow-auto"><img id="docImage" alt="" style="width:100%;max-width:none"></div>
   </div>
 
   <!-- MODAL: SETTINGS & BACKUP -->
@@ -928,7 +975,7 @@
       } catch (err) {}
     };
   </script>
-  <script src="app.js?v=20261226_v17"></script>
+  <script src="app.js?v=20261226_v18"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

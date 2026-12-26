@@ -711,19 +711,29 @@
   }
 
   // --- College: timetable and academic calendar (NIT Warangal, Spring 2026-27, ME IV-B) ---
-  const COURSES = {
-    PM:  { name: 'Project Management', code: 'ME465', slot: 'C', credits: 3, faculty: 'Prof. Gangadharudu Talla', color: '#3B6EA8' },
-    FCT: { name: 'Fuel Cell Technology', code: 'ME471', slot: 'E', credits: 3, faculty: 'Prof. Satyanand Abraham', color: '#4F7F52' }
-  };
-  const ROOM = 'B 313';
-  // 1 = Monday ... 5 = Friday
-  const TIMETABLE = {
-    1: [['12:05', '13:00', 'FCT']],
-    2: [['11:05', '12:00', 'PM'], ['14:00', '14:55', 'FCT']],
-    3: [['09:00', '09:55', 'FCT'], ['14:00', '14:55', 'PM']],
-    4: [['10:00', '10:55', 'PM']],
-    5: []
-  };
+  // Starting timetable. Once you add, edit or delete a class, your own list is saved instead.
+  // day: 1 = Monday ... 6 = Saturday
+  const DEFAULT_CLASSES = [
+    [1, '12:05', '13:00', 'Fuel Cell Technology'],
+    [2, '11:05', '12:00', 'Project Management'],
+    [2, '14:00', '14:55', 'Fuel Cell Technology'],
+    [3, '09:00', '09:55', 'Fuel Cell Technology'],
+    [3, '14:00', '14:55', 'Project Management'],
+    [4, '10:00', '10:55', 'Project Management']
+  ].map(([day, start, end, name], i) => ({ id: `class_default_${i}`, day, start, end, name, room: 'B 313' }));
+  const CLASS_COLOURS = ['#B7791F', '#6B5CA5', '#B4536A', '#2F7F78', '#4B5563'];
+
+  const myClasses = () => trackerData.classes || DEFAULT_CLASSES;
+  const classesOn = day => myClasses().filter(c => c.day === day).sort((a, b) => a.start.localeCompare(b.start));
+
+  function classColour(name) {
+    if (name === 'Project Management') return '#3B6EA8';
+    if (name === 'Fuel Cell Technology') return '#4F7F52';
+    let sum = 0;
+    for (const ch of name) sum += ch.charCodeAt(0);
+    return CLASS_COLOURS[sum % CLASS_COLOURS.length];
+  }
+
   const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const CLASSWORK = ['2026-12-18', '2027-03-30'];
   // Days that follow another weekday's timetable.
@@ -770,7 +780,7 @@
     const holiday = HOLIDAYS[key];
     const follows = FOLLOWS[key];
     const inTerm = key >= CLASSWORK[0] && key <= CLASSWORK[1];
-    const classes = inTerm && !holiday && !stop ? (TIMETABLE[follows || weekday] || []) : [];
+    const classes = inTerm && !holiday && !stop ? classesOn(follows || weekday) : [];
     const notes = [];
     if (holiday) notes.push(`${KIND_ICON.holiday} Holiday: ${holiday}`);
     events.forEach(e => notes.push(`${KIND_ICON[e[3]]} ${e[2]}`));
@@ -778,14 +788,16 @@
     return { classes, notes, holiday, follows };
   }
 
-  function classRow([start, end, id]) {
-    const c = COURSES[id];
+  function classRow(c, editable) {
     return `<div class="flex items-center gap-2.5 py-1.5">
-      <span class="w-1.5 self-stretch rounded-full shrink-0" style="background-color:${c.color}"></span>
+      <span class="w-1.5 self-stretch rounded-full shrink-0" style="background-color:${classColour(c.name)}"></span>
       <div class="min-w-0 flex-1">
-        <p class="text-xs font-extrabold text-coffee-900 truncate">${c.name}</p>
-        <p class="text-[10px] font-bold text-coffee-500">${formatTimeDisplay(start)} - ${formatTimeDisplay(end)}  · Room ${ROOM}</p>
+        <p class="text-xs font-extrabold text-coffee-900 break-words">${escapeText(c.name)}</p>
+        <p class="text-[10px] font-bold text-coffee-500">${formatTimeDisplay(c.start)} - ${formatTimeDisplay(c.end)}${c.room ? ' · ' + escapeText(c.room) : ''}</p>
       </div>
+      ${editable === true ? `
+      <button type="button" data-edit-class="${c.id}" class="p-2 text-coffee-500 touch-btn" aria-label="Edit class"><i class="fa-solid fa-pen text-xs"></i></button>
+      <button type="button" data-delete-class="${c.id}" class="p-2 text-coffee-400 touch-btn" aria-label="Delete class"><i class="fa-solid fa-trash-can text-xs"></i></button>` : ''}
     </div>`;
   }
 
@@ -794,8 +806,8 @@
     for (let ahead = 0; ahead < 45; ahead++) {
       const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead);
       const key = getDayDateKey(day);
-      const found = collegeDay(key).classes.find(c => new Date(`${key}T${c[1]}:00`) > now);
-      if (found) return { key, ahead, start: found[0], course: COURSES[found[2]] };
+      const found = collegeDay(key).classes.find(c => new Date(`${key}T${c.end}:00`) > now);
+      if (found) return { key, ahead, start: found.start, name: found.name };
     }
     return null;
   }
@@ -806,7 +818,7 @@
     const when = next && (next.ahead === 0 ? 'Today' : next.ahead === 1 ? 'Tomorrow' : niceDate(next.key));
     const ongoing = next && next.ahead === 0 && new Date(`${next.key}T${next.start}:00`) <= new Date();
     document.getElementById('collegeNext').textContent = next
-      ? `${ongoing ? 'Now' : when + ' ' + formatTimeDisplay(next.start)} · ${next.course.name}`
+      ? `${ongoing ? 'Now' : when + ' ' + formatTimeDisplay(next.start)} · ${next.name}`
       : 'No classes coming up';
 
     const exam = ACADEMIC.find(e => e[3] === 'exam' && e[1] >= today);
@@ -824,17 +836,13 @@
       .map(i => `🎯 ${escapeText(examLabel(i))}${i.time ? ' at ' + formatTimeDisplay(i.time) : ''}`);
     document.getElementById('dayCollegeNotes').innerHTML = [...mine, ...day.notes].map(n => `<p class="text-[11px] font-bold text-coffee-800 mb-1">${n}</p>`).join('');
     document.getElementById('dayClassList').innerHTML = day.classes.length
-      ? day.classes.map(classRow).join('')
+      ? day.classes.map(c => classRow(c)).join('')
       : '<p class="text-xs text-coffee-400 italic py-1">No classes.</p>';
   }
 
   function renderCollegeSheet() {
     const today = getDayDateKey(new Date());
-    document.getElementById('collegeWeek').innerHTML = [1, 2, 3, 4, 5].map(d => `
-      <div class="border-b border-cream-200 last:border-0 py-1.5">
-        <p class="text-[10px] font-extrabold uppercase tracking-wider text-caramel-600">${WEEKDAYS[d]}</p>
-        ${TIMETABLE[d].map(classRow).join('') || '<p class="text-xs text-coffee-400 italic py-1">No classes.</p>'}
-      </div>`).join('');
+    renderWeek();
 
     const upcoming = [
       ...ACADEMIC.map(e => ({ start: e[0], end: e[1], title: e[2], kind: e[3] })),
@@ -850,18 +858,12 @@
         </div>
       </div>`).join('');
 
-    document.getElementById('collegeCourses').innerHTML = Object.values(COURSES).map(c => `
-      <div class="py-1.5 border-b border-cream-200 last:border-0">
-        <p class="text-xs font-extrabold text-coffee-900">${c.name}</p>
-        <p class="text-[10px] font-bold text-coffee-500">${c.code} · Slot ${c.slot} · ${c.credits} credit${c.credits > 1 ? 's' : ''} · ${c.faculty}</p>
-      </div>`).join('');
-
     renderMyExams();
 
     const prefs = trackerData.college || {};
     document.getElementById('classAlertToggle').checked = prefs.classAlerts !== false;
     document.getElementById('dateAlertToggle').checked = prefs.dateAlerts !== false;
-    document.getElementById('collegeAlerts').classList.toggle('hidden', !NATIVE);
+    document.querySelectorAll('.college-alert').forEach(row => row.classList.toggle('hidden', !NATIVE));
   }
 
   // Notifications: 10 minutes before class, and 6 PM before exams, holidays and working Saturdays.
@@ -873,13 +875,13 @@
       day.setDate(day.getDate() + ahead);
       const key = getDayDateKey(day);
       if (prefs.classAlerts !== false && ahead < 14) {
-        collegeDay(key).classes.forEach(([start, , id]) => {
-          const at = new Date(new Date(`${key}T${start}:00`).getTime() - 10 * 60 * 1000);
+        collegeDay(key).classes.forEach(c => {
+          const at = new Date(new Date(`${key}T${c.start}:00`).getTime() - 10 * 60 * 1000);
           if (at.getTime() <= now) return;
           list.push({
-            id: notificationId(`class:${key}:${start}`),
-            title: `${COURSES[id].name} in 10 minutes`,
-            body: `${formatTimeDisplay(start)} · Room ${ROOM}`,
+            id: notificationId(`class:${key}:${c.id}`),
+            title: `${c.name} in 10 minutes`,
+            body: `${formatTimeDisplay(c.start)}${c.room ? ' · ' + c.room : ''}`,
             channelId: CHANNEL_ID, schedule: { at, allowWhileIdle: true }
           });
         });
@@ -971,7 +973,113 @@
     });
   }
 
+  // --- Adding and editing classes ---
+  let editingClassId = null;
+
+  function renderWeek() {
+    document.getElementById('collegeWeek').innerHTML = [1, 2, 3, 4, 5, 6]
+      .filter(d => d < 6 || classesOn(d).length)
+      .map(d => `
+      <div class="border-b border-cream-200 last:border-0 py-1.5">
+        <p class="text-[10px] font-extrabold uppercase tracking-wider text-caramel-600">${WEEKDAYS[d]}</p>
+        ${classesOn(d).map(c => classRow(c, true)).join('') || '<p class="text-xs text-coffee-400 italic py-1">No classes.</p>'}
+      </div>`).join('');
+  }
+
+  function resetClassForm() {
+    editingClassId = null;
+    document.getElementById('addClassForm').reset();
+    document.getElementById('classSubmit').textContent = '+ Add class';
+    document.getElementById('classCancel').classList.add('hidden');
+  }
+
+  function saveClasses(list) {
+    trackerData.classes = list;
+    saveData();
+    renderWeek();
+    renderCollegeCard();
+  }
+
+  function setUpClasses() {
+    const field = id => document.getElementById(id);
+    field('addClassForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const item = {
+        id: editingClassId || 'class_' + Date.now(),
+        name: field('className').value.trim(),
+        day: Number(field('classDay').value),
+        start: field('classStart').value,
+        end: field('classEnd').value,
+        room: field('classRoom').value.trim()
+      };
+      if (!item.name || !item.start || !item.end) return;
+      if (item.end <= item.start) {
+        alert('The end time must be after the start time.');
+        return;
+      }
+      const list = [...myClasses()];
+      const index = list.findIndex(c => c.id === item.id);
+      if (index < 0) list.push(item);
+      else list[index] = item;
+      resetClassForm();
+      saveClasses(list);
+    });
+    field('classCancel').addEventListener('click', resetClassForm);
+    field('collegeWeek').addEventListener('click', e => {
+      const edit = e.target.closest('[data-edit-class]');
+      const remove = e.target.closest('[data-delete-class]');
+      if (edit) {
+        const c = myClasses().find(x => x.id === edit.dataset.editClass);
+        editingClassId = c.id;
+        field('className').value = c.name;
+        field('classDay').value = c.day;
+        field('classStart').value = c.start;
+        field('classEnd').value = c.end;
+        field('classRoom').value = c.room || '';
+        field('classSubmit').textContent = 'Save class';
+        field('classCancel').classList.remove('hidden');
+        field('addClassForm').scrollIntoView({ block: 'center' });
+      } else if (remove && confirm('Delete this class?')) {
+        if (editingClassId === remove.dataset.deleteClass) resetClassForm();
+        saveClasses(myClasses().filter(x => x.id !== remove.dataset.deleteClass));
+      }
+    });
+  }
+
+  // --- Tabs and the full-screen document viewer ---
+  function setUpCollegeTabs() {
+    const tabs = document.querySelectorAll('[data-college-tab]');
+    tabs.forEach(tab => tab.addEventListener('click', () => {
+      tabs.forEach(t => {
+        const on = t === tab;
+        t.setAttribute('aria-selected', on);
+        t.className = `flex-1 py-2 rounded-xl text-xs font-bold border touch-btn ${on ? 'bg-coffee-800 border-coffee-800 text-cream-50' : 'bg-white border-cream-300 text-coffee-800'}`;
+        document.getElementById(t.dataset.collegeTab).classList.toggle('hidden', !on);
+      });
+      document.getElementById('collegeScroll').scrollTop = 0;
+    }));
+    tabs[0].click();
+
+    const viewer = document.getElementById('docViewer');
+    const image = document.getElementById('docImage');
+    let zoom = 100;
+    const setZoom = value => {
+      zoom = Math.min(400, Math.max(100, value));
+      image.style.width = zoom + '%';
+    };
+    document.querySelectorAll('[data-doc]').forEach(button => button.addEventListener('click', () => {
+      image.src = button.dataset.doc;
+      setZoom(100);
+      viewer.classList.remove('hidden');
+    }));
+    document.getElementById('docZoomIn').addEventListener('click', () => setZoom(zoom + 75));
+    document.getElementById('docZoomOut').addEventListener('click', () => setZoom(zoom - 75));
+    document.getElementById('docClose').addEventListener('click', () => viewer.classList.add('hidden'));
+  }
+
   function setUpCollege() {
+    setUpClasses();
+    setUpCollegeTabs();
     setUpMyExams();
     const open = () => { renderCollegeSheet(); showModal('collegeModal', 'collegeCardSheet'); };
     document.getElementById('collegeCard').addEventListener('click', open);

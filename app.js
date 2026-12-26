@@ -813,7 +813,6 @@
   }
 
   function renderCollegeCard() {
-    const today = getDayDateKey(new Date());
     const next = nextClass();
     const when = next && (next.ahead === 0 ? 'Today' : next.ahead === 1 ? 'Tomorrow' : niceDate(next.key));
     const ongoing = next && next.ahead === 0 && new Date(`${next.key}T${next.start}:00`) <= new Date();
@@ -821,13 +820,11 @@
       ? `${ongoing ? 'Now' : when + ' ' + formatTimeDisplay(next.start)} · ${next.name}`
       : 'No classes coming up';
 
-    const exam = ACADEMIC.find(e => e[3] === 'exam' && e[1] >= today);
-    document.getElementById('collegeCountdown').textContent = !exam ? ''
-      : exam[0] <= today ? `📝 ${exam[2]} are on`
-      : `📝 ${exam[2]} in ${daysBetween(today, exam[0])} days`;
-
-    const mine = myExams().find(i => i.date >= today);
-    document.getElementById('myExamCountdown').textContent = mine ? `🎯 ${examLabel(mine)} · ${daysLeft(mine.date)}` : '';
+    document.getElementById('collegeExamLines').innerHTML = activeExams().map(item => `
+      <span class="flex justify-between gap-2 text-[10px] font-bold text-coffee-600 mt-0.5">
+        <span class="min-w-0 break-words">${item.icon} ${escapeText(item.label)}${item.time ? ' · ' + formatTimeDisplay(item.time) : ''}</span>
+        <span class="shrink-0 text-caramel-600">${whenLeft(item)}</span>
+      </span>`).join('');
   }
 
   function renderDayClasses(dateKey) {
@@ -843,6 +840,11 @@
   function renderCollegeSheet() {
     const today = getDayDateKey(new Date());
     renderWeek();
+    renderOfficialTimetable();
+    const nowKey = getDayDateKey(new Date());
+    calPicked = nowKey >= '2026-12-01' && nowKey <= '2027-07-31' ? nowKey : '2026-12-18';
+    calMonth = calPicked.slice(0, 7);
+    renderCalendar();
 
     const upcoming = [
       ...ACADEMIC.map(e => ({ start: e[0], end: e[1], title: e[2], kind: e[3] })),
@@ -912,25 +914,56 @@
     return days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 0 ? `in ${days} days` : 'Over';
   };
 
+  // Every exam that is not over yet: college exams plus your own dates.
+  function activeExams() {
+    const today = getDayDateKey(new Date());
+    const college = ACADEMIC.filter(e => e[3] === 'exam' && e[2] !== 'Makeup exams' && e[1] >= today)
+      .map(e => ({ date: e[0], end: e[1], label: e[2], icon: '🎓' }));
+    const mine = myExams().filter(i => i.date >= today)
+      .map(i => ({ ...i, end: i.date, label: examLabel(i), icon: EXAM_TYPES[i.type][0], own: true }));
+    return [...college, ...mine].sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  const whenLeft = item => item.date <= getDayDateKey(new Date()) && item.end > item.date ? 'On now' : daysLeft(item.date);
+  const shortDateTime = value => `${niceDate(value.slice(0, 10))}, ${formatTimeDisplay(value.slice(11, 16))}`;
+
+  function examRow(item) {
+    return `<div class="flex items-center gap-2 py-2 border-b border-cream-200 last:border-0">
+      <span class="shrink-0">${item.icon}</span>
+      <div class="min-w-0 flex-1">
+        <p class="text-xs font-extrabold text-coffee-900 break-words">${escapeText(item.label)}</p>
+        <p class="text-[10px] font-bold text-coffee-500">${niceDate(item.date)} ${item.date.slice(0, 4)}${item.end !== item.date ? ' to ' + niceDate(item.end) : ''}${item.time ? ' · ' + formatTimeDisplay(item.time) : ''}</p>
+        ${item.remindAt ? `<p class="text-[10px] font-bold text-caramel-600">⏰ My reminder: ${shortDateTime(item.remindAt)}</p>` : ''}
+        <p class="text-[10px] font-extrabold text-caramel-600">${whenLeft(item)}</p>
+      </div>
+      ${item.own ? `
+      <button type="button" data-edit-exam="${item.id}" class="p-2 text-coffee-500 touch-btn" aria-label="Edit"><i class="fa-solid fa-pen text-xs"></i></button>
+      <button type="button" data-delete-exam="${item.id}" class="p-2 text-coffee-400 touch-btn" aria-label="Delete"><i class="fa-solid fa-trash-can text-xs"></i></button>` : ''}
+    </div>`;
+  }
+
   function renderMyExams() {
     const today = getDayDateKey(new Date());
-    const items = myExams();
-    const ordered = [...items.filter(i => i.date >= today), ...items.filter(i => i.date < today)];
-    document.getElementById('myExamList').innerHTML = ordered.length ? ordered.map(item => `
-      <div class="flex items-center gap-2 py-1.5 border-b border-cream-200 last:border-0" style="${item.date < today ? 'opacity:0.5' : ''}">
-        <span class="shrink-0">${EXAM_TYPES[item.type][0]}</span>
-        <div class="min-w-0 flex-1">
-          <p class="text-xs font-bold text-coffee-900 break-words">${escapeText(examLabel(item))}</p>
-          <p class="text-[10px] font-bold text-coffee-500">${niceDate(item.date)} ${item.date.slice(0, 4)}${item.time ? ' · ' + formatTimeDisplay(item.time) : ''} · ${daysLeft(item.date)}</p>
-        </div>
-        <button type="button" data-delete-exam="${item.id}" class="p-2 text-coffee-400 touch-btn" aria-label="Delete"><i class="fa-solid fa-trash-can text-xs"></i></button>
-      </div>`).join('') : '<p class="text-xs text-coffee-400 italic py-1">No exam dates added yet.</p>';
+    const past = myExams().filter(i => i.date < today)
+      .map(i => ({ ...i, end: i.date, label: examLabel(i), icon: EXAM_TYPES[i.type][0], own: true }));
+    document.getElementById('myExamList').innerHTML = activeExams().map(examRow).join('') || '<p class="text-xs text-coffee-400 italic py-1">No active exams.</p>';
+    document.getElementById('pastExamBox').classList.toggle('hidden', !past.length);
+    document.getElementById('pastExamList').innerHTML = past.map(examRow).join('');
   }
 
   // Alerts at 6 PM a week, 3 days and 1 day before, and at 7 AM on the day itself.
   function examAlarms(now) {
     const list = [];
     myExams().forEach(item => {
+      const own = item.remindAt ? new Date(item.remindAt) : null;
+      if (own && own.getTime() > now) {
+        list.push({
+          id: notificationId(`exam:${item.id}:own`),
+          title: `Reminder: ${examLabel(item)}`,
+          body: `${niceDate(item.date)}${item.time ? ' at ' + formatTimeDisplay(item.time) : ''}`,
+          channelId: CHANNEL_ID, schedule: { at: own, allowWhileIdle: true }
+        });
+      }
       [[7, 18, 'In 1 week'], [3, 18, 'In 3 days'], [1, 18, 'Tomorrow'], [0, 7, 'Today']].forEach(([before, hour, lead]) => {
         const at = dateFromKey(item.date);
         at.setDate(at.getDate() - before);
@@ -947,29 +980,62 @@
     return list;
   }
 
+  let editingExamId = null;
+
+  function resetExamForm() {
+    editingExamId = null;
+    document.getElementById('addExamForm').reset();
+    document.getElementById('examSubmit').textContent = '+ Add date';
+    document.getElementById('examCancel').classList.add('hidden');
+  }
+
+  function saveExams(list) {
+    trackerData.myExams = list;
+    saveData();
+    renderMyExams();
+    renderCollegeCard();
+  }
+
   function setUpMyExams() {
-    document.getElementById('addExamForm').addEventListener('submit', e => {
+    const field = id => document.getElementById(id);
+    field('addExamForm').addEventListener('submit', e => {
       e.preventDefault();
-      const name = document.getElementById('examName').value.trim();
-      const date = document.getElementById('examDate').value;
-      if (!name || !date) return;
-      trackerData.myExams = [...(trackerData.myExams || []), {
-        id: 'exam_' + Date.now(), name, date,
-        type: document.getElementById('examType').value,
-        time: document.getElementById('examTime').value
-      }];
-      saveData();
-      e.target.reset();
-      renderMyExams();
-      renderCollegeCard();
+      const item = {
+        id: editingExamId || 'exam_' + Date.now(),
+        name: field('examName').value.trim(),
+        date: field('examDate').value,
+        type: field('examType').value,
+        time: field('examTime').value,
+        remindAt: field('examRemind').value
+      };
+      if (!item.name || !item.date) return;
+      if (item.remindAt && new Date(item.remindAt) <= new Date()) {
+        alert('The reminder time has already passed. Pick a later one.');
+        return;
+      }
+      const list = (trackerData.myExams || []).filter(i => i.id !== item.id);
+      resetExamForm();
+      saveExams([...list, item]);
     });
-    document.getElementById('myExamList').addEventListener('click', e => {
-      const button = e.target.closest('[data-delete-exam]');
-      if (!button || !confirm('Delete this date?')) return;
-      trackerData.myExams = trackerData.myExams.filter(i => i.id !== button.dataset.deleteExam);
-      saveData();
-      renderMyExams();
-      renderCollegeCard();
+    field('examCancel').addEventListener('click', resetExamForm);
+    field('tabExams').addEventListener('click', e => {
+      const edit = e.target.closest('[data-edit-exam]');
+      const remove = e.target.closest('[data-delete-exam]');
+      if (edit) {
+        const item = myExams().find(i => i.id === edit.dataset.editExam);
+        editingExamId = item.id;
+        field('examName').value = item.name;
+        field('examType').value = item.type;
+        field('examDate').value = item.date;
+        field('examTime').value = item.time || '';
+        field('examRemind').value = item.remindAt || '';
+        field('examSubmit').textContent = 'Save changes';
+        field('examCancel').classList.remove('hidden');
+        field('addExamForm').scrollIntoView({ block: 'center' });
+      } else if (remove && confirm('Delete this date?')) {
+        if (editingExamId === remove.dataset.deleteExam) resetExamForm();
+        saveExams((trackerData.myExams || []).filter(i => i.id !== remove.dataset.deleteExam));
+      }
     });
   }
 
@@ -1077,7 +1143,111 @@
     document.getElementById('docClose').addEventListener('click', () => viewer.classList.add('hidden'));
   }
 
+  // --- Official timetable, drawn in the app (days across, periods down) ---
+  const SUBJECTS = {
+    PM:  { name: 'Project Management', code: 'ME465', colour: '#3B6EA8', faculty: 'Prof. Gangadharudu Talla' },
+    FCT: { name: 'Fuel Cell Technology', code: 'ME471', colour: '#4F7F52', faculty: 'Prof. Satyanand Abraham' },
+    SEM: { name: 'Seminar', code: 'ME498', colour: '#B7791F', faculty: 'Y. Ravi Kumar, R. Narasimha Rao, Satyanand Abraham' },
+    PRJ: { name: 'Project Work', code: 'ME499', colour: '#6B5CA5', faculty: 'G. Nagasrinivasulu, B. Satish Ben, Shivraman' }
+  };
+  const PERIODS = ['09:00', '10:00', '11:05', '12:05', 'lunch', '14:00', '15:00', '16:05'];
+  const OFFICIAL = {
+    '12:05': { 1: 'FCT', 5: 'PRJ' }, '11:05': { 2: 'PM', 5: 'PRJ' }, '14:00': { 2: 'FCT', 3: 'PM' },
+    '09:00': { 3: 'FCT' }, '10:00': { 4: 'PM', 5: 'PRJ' }, '15:00': { 1: 'SEM' }, '16:05': { 1: 'SEM' }
+  };
+
+  function renderOfficialTimetable() {
+    const head = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+      .map(d => `<div class="text-[10px] font-extrabold text-center text-coffee-600 py-1">${d}</div>`).join('');
+    const rows = PERIODS.map(p => p === 'lunch'
+      ? '<div class="text-[10px] font-bold text-center text-coffee-500 bg-cream-100 rounded-lg py-1" style="grid-column:1 / -1">Lunch 1:00 - 2:00</div>'
+      : `<div class="text-[9px] font-bold text-coffee-500 flex items-center">${formatTimeDisplay(p).replace(/ [AP]M/, '')}</div>` +
+        [1, 2, 3, 4, 5].map(d => {
+          const id = (OFFICIAL[p] || {})[d];
+          return id
+            ? `<div class="h-9 rounded-lg flex items-center justify-center text-[10px] font-extrabold" style="background-color:${SUBJECTS[id].colour};color:#fff">${id}</div>`
+            : '<div class="h-9 rounded-lg bg-cream-100"></div>';
+        }).join('')).join('');
+    document.getElementById('officialGrid').innerHTML = head + rows;
+    document.getElementById('officialLegend').innerHTML = Object.entries(SUBJECTS).map(([id, s]) => `
+      <div class="flex gap-2 py-1.5 border-b border-cream-200 last:border-0">
+        <span class="shrink-0 w-9 h-6 rounded-md text-[10px] font-extrabold flex items-center justify-center" style="background-color:${s.colour};color:#fff">${id}</span>
+        <div class="min-w-0">
+          <p class="text-xs font-extrabold text-coffee-900">${s.name} <span class="text-coffee-500">${s.code}</span></p>
+          <p class="text-[10px] font-bold text-coffee-500">${s.faculty}</p>
+        </div>
+      </div>`).join('');
+  }
+
+  // --- Academic calendar, drawn month by month with the official colours ---
+  const DAY_TYPES = {
+    term: ['#FFE08A', 'Term start / end'], exam: ['#1FA85B', 'Exams'], reg: ['#A9C1EA', 'Registration'],
+    holiday: ['#E5484D', 'Holiday'], off: ['#CBCBCB', 'No classwork'], comp: ['#F6C6A5', 'Working Saturday etc.']
+  };
+  const REGISTRATION = [['2026-12-12', '2026-12-17'], ['2027-05-03', '2027-05-09']];
+  let calMonth = null;
+  let calPicked = null;
+
+  function dayType(key) {
+    const weekday = dateFromKey(key).getDay();
+    if (HOLIDAYS[key]) return 'holiday';
+    if (FOLLOWS[key]) return 'comp';
+    if (REGISTRATION.some(([a, b]) => key >= a && key <= b)) return 'reg';
+    if (['2026-12-18', '2027-03-30', '2027-05-10'].includes(key)) return 'term';
+    const weekend = weekday === 0 || weekday === 6;
+    if (!weekend && ACADEMIC.some(e => e[3] === 'exam' && e[0] < '2027-05-01' && key >= e[0] && key <= e[1])) return 'exam';
+    if (key === '2027-03-05' || (weekend && key >= CLASSWORK[0] && key <= '2027-05-02')) return 'off';
+    return '';
+  }
+
+  function renderCalendar() {
+    const [year, month] = calMonth.split('-').map(Number);
+    const first = new Date(year, month - 1, 1);
+    document.getElementById('calTitle').textContent = first.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    const today = getDayDateKey(new Date());
+    let cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<div class="text-[10px] font-extrabold text-center text-coffee-500">${d}</div>`).join('');
+    cells += '<div></div>'.repeat((first.getDay() + 6) % 7);
+    for (let n = 1; n <= new Date(year, month, 0).getDate(); n++) {
+      const key = `${calMonth}-${String(n).padStart(2, '0')}`;
+      const type = dayType(key);
+      const ink = type === 'exam' || type === 'holiday' ? '#fff' : '#1b1b1b';
+      const ring = key === calPicked ? 'box-shadow:0 0 0 2px rgb(var(--coffee-900));' : '';
+      cells += `<button type="button" data-cal-day="${key}" class="h-9 rounded-lg text-xs font-bold touch-btn ${type ? '' : 'bg-cream-100 text-coffee-900'}"
+        style="${type ? `background-color:${DAY_TYPES[type][0]};color:${ink};` : ''}${ring}">${key === today ? `<u>${n}</u>` : n}</button>`;
+    }
+    document.getElementById('calGrid').innerHTML = cells;
+
+    const info = collegeDay(calPicked);
+    const extra = dayType(calPicked) === 'reg' ? ['📌 Registration'] : dayType(calPicked) === 'off' ? ['No classwork'] : [];
+    const notes = [...extra, ...info.notes, ...myExams().filter(i => i.date === calPicked).map(i => `🎯 ${escapeText(examLabel(i))}`)];
+    document.getElementById('calInfo').innerHTML = `<p class="text-xs font-extrabold text-coffee-900">${niceDate(calPicked)}</p>` +
+      (notes.length ? notes : [info.classes.length ? `${info.classes.length} class${info.classes.length > 1 ? 'es' : ''}` : 'Nothing special'])
+        .map(n => `<p class="text-[11px] font-bold text-coffee-600">${n}</p>`).join('');
+  }
+
+  function setUpCalendar() {
+    document.getElementById('calLegend').innerHTML = Object.values(DAY_TYPES).map(([colour, label]) =>
+      `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-coffee-600"><span class="w-3 h-3 rounded" style="background-color:${colour}"></span>${label}</span>`).join('');
+    const move = step => {
+      const [y, m] = calMonth.split('-').map(Number);
+      const next = getDayDateKey(new Date(y, m - 1 + step, 1)).slice(0, 7);
+      if (next < '2026-12' || next > '2027-07') return;
+      calMonth = next;
+      calPicked = `${next}-01`;
+      renderCalendar();
+    };
+    document.getElementById('calPrev').addEventListener('click', () => move(-1));
+    document.getElementById('calNext').addEventListener('click', () => move(1));
+    document.getElementById('calGrid').addEventListener('click', e => {
+      const day = e.target.closest('[data-cal-day]');
+      if (!day) return;
+      calPicked = day.dataset.calDay;
+      renderCalendar();
+    });
+  }
+
   function setUpCollege() {
+    setUpCalendar();
     setUpClasses();
     setUpCollegeTabs();
     setUpMyExams();

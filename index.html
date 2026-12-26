@@ -205,6 +205,7 @@
     .max-h-\[90vh\] { max-height: calc(90vh / var(--zoom, 1)) !important; }
     /* Larger text: the year already shows in the week bar, so free up header space */
     html.big-text #headerYearText, html.big-text header p { display: none; }
+    .college-sheet { height: calc(97vh / var(--zoom, 1)); }
     .touch-btn {
       touch-action: manipulation;
     }
@@ -387,8 +388,7 @@
       <span class="w-9 h-9 rounded-xl bg-cream-100 text-coffee-800 flex items-center justify-center shrink-0"><i class="fa-solid fa-graduation-cap"></i></span>
       <span class="min-w-0 flex-1">
         <span id="collegeNext" class="block text-xs font-extrabold text-coffee-900"></span>
-        <span id="collegeCountdown" class="block text-[10px] font-bold text-coffee-500"></span>
-        <span id="myExamCountdown" class="block text-[10px] font-bold text-caramel-600"></span>
+        <span id="collegeExamLines" class="block"></span>
       </span>
       <i class="fa-solid fa-chevron-right text-xs text-coffee-400"></i>
     </button>
@@ -766,7 +766,7 @@
 
   <!-- MODAL: COLLEGE -->
   <div id="collegeModal" class="fixed inset-0 bg-coffee-950/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50 hidden opacity-0 transition-opacity duration-200">
-    <div id="collegeCardSheet" class="bg-cream-50 rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-md w-full border border-cream-300 overflow-hidden transform translate-y-6 sm:translate-y-0 transition-transform duration-200 max-h-[90vh] flex flex-col">
+    <div id="collegeCardSheet" class="bg-cream-50 rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-md w-full border border-cream-300 overflow-hidden transform translate-y-6 sm:translate-y-0 transition-transform duration-200 college-sheet flex flex-col">
       <div class="p-4 border-b border-cream-200 flex items-center justify-between">
         <div>
           <h3 class="text-base font-bold text-coffee-900">College & Exams</h3>
@@ -802,17 +802,22 @@
             <button type="button" id="classCancel" class="hidden w-full py-2 rounded-xl text-xs font-bold border border-cream-300 text-coffee-800 touch-btn">Cancel editing</button>
           </form>
           <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
-            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-2">Official timetable</h4>
-            <button type="button" data-doc="timetable.jpg" class="w-full text-left touch-btn">
-              <img src="timetable.jpg" alt="Section B timetable" loading="lazy" class="w-full rounded-xl border border-cream-300" style="background:#fff">
-              <span class="block text-[10px] font-bold text-coffee-500 mt-1 mb-2">Section B timetable · tap to zoom</span>
-            </button>
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-2">Official timetable · Room B 313</h4>
+            <div id="officialGrid" class="grid gap-1" style="grid-template-columns:2rem repeat(5,minmax(0,1fr))"></div>
+            <div id="officialLegend" class="mt-2"></div>
           </div>
         </div>
         <div id="tabExams" class="space-y-3 hidden">
           <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
-          <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-2">🎯 My exams</h4>
-          <form id="addExamForm" class="space-y-2 mb-2">
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">Active exams</h4>
+            <div id="myExamList"></div>
+          </div>
+          <div id="pastExamBox" class="bg-white rounded-2xl p-3.5 border border-cream-200 hidden" style="opacity:0.6">
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">Over</h4>
+            <div id="pastExamList"></div>
+          </div>
+          <form id="addExamForm" class="bg-white rounded-2xl p-3.5 border border-cream-200 space-y-2">
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900">🎯 Add an exam date</h4>
             <input type="text" id="examName" required maxlength="60" placeholder="Exam name (e.g. SSC JE, ESE)" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900">
             <select id="examType" aria-label="Type of date" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900">
               <option value="exam">📝 Exam date</option>
@@ -824,22 +829,28 @@
               <label class="text-[10px] font-bold text-coffee-500">Date<input type="date" id="examDate" required class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
               <label class="text-[10px] font-bold text-coffee-500">Time (optional)<input type="time" id="examTime" class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
             </div>
-            <button type="submit" class="w-full py-2 rounded-xl text-xs font-bold bg-coffee-800 text-cream-50 touch-btn">+ Add date</button>
+            <label class="block text-[10px] font-bold text-coffee-500">⏰ My own reminder (optional): date and time<input type="datetime-local" id="examRemind" class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
+            <button type="submit" id="examSubmit" class="w-full py-2 rounded-xl text-xs font-bold bg-coffee-800 text-cream-50 touch-btn">+ Add date</button>
+            <button type="button" id="examCancel" class="hidden w-full py-2 rounded-xl text-xs font-bold border border-cream-300 text-coffee-800 touch-btn">Cancel editing</button>
           </form>
-          <div id="myExamList"></div>
-        </div>
         </div>
         <div id="tabCalendar" class="space-y-3 hidden">
           <label class="college-alert flex items-center gap-2 bg-white rounded-2xl p-3.5 border border-cream-200 text-xs font-bold text-coffee-800"><input type="checkbox" id="dateAlertToggle" class="accent-coffee-800"> Alert the day before exams, holidays and working Saturdays</label>
           <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
-            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-2">Full academic calendar</h4>
+            <div class="flex items-center justify-between mb-2">
+              <button type="button" id="calPrev" class="w-8 h-8 rounded-lg bg-cream-100 text-coffee-800 touch-btn" aria-label="Previous month"><i class="fa-solid fa-chevron-left text-xs"></i></button>
+              <h4 id="calTitle" class="text-sm font-bold text-coffee-900"></h4>
+              <button type="button" id="calNext" class="w-8 h-8 rounded-lg bg-cream-100 text-coffee-800 touch-btn" aria-label="Next month"><i class="fa-solid fa-chevron-right text-xs"></i></button>
+            </div>
+            <div id="calGrid" class="grid grid-cols-7 gap-1"></div>
+            <div id="calInfo" class="mt-2 p-2.5 rounded-xl bg-cream-100"></div>
+            <div id="calLegend" class="flex flex-wrap gap-x-3 gap-y-1 mt-2"></div>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-2">Official calendar</h4>
             <button type="button" data-doc="calendar-1.jpg" class="w-full text-left touch-btn">
               <img src="calendar-1.jpg" alt="Month-wise calendar" loading="lazy" class="w-full rounded-xl border border-cream-300" style="background:#fff">
               <span class="block text-[10px] font-bold text-coffee-500 mt-1 mb-2">Month-wise calendar · tap to zoom</span>
-            </button>
-            <button type="button" data-doc="calendar-2.jpg" class="w-full text-left touch-btn">
-              <img src="calendar-2.jpg" alt="All 40 activities" loading="lazy" class="w-full rounded-xl border border-cream-300" style="background:#fff">
-              <span class="block text-[10px] font-bold text-coffee-500 mt-1 mb-2">All 40 activities · tap to zoom</span>
             </button>
           </div>
           <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
@@ -975,7 +986,7 @@
       } catch (err) {}
     };
   </script>
-  <script src="app.js?v=20261226_v18"></script>
+  <script src="app.js?v=20261226_v19"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

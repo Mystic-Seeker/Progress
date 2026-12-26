@@ -34,7 +34,7 @@ def web():
     shutil.rmtree('www', ignore_errors=True)
     os.makedirs('www/vendor')
     for name in ['app.js', 'manifest.json', 'icon-v3-192.png', 'icon-v3-512.png', 'apple-touch-icon-v3.png', 'badge-96.png',
-                 'timetable.jpg', 'calendar-1.jpg', 'calendar-2.jpg']:
+                 'calendar-1.jpg']:
         shutil.copy(name, 'www/' + name)
     html = open('index.html', encoding='utf-8').read()
 

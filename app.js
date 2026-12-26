@@ -657,6 +657,8 @@
       }
     });
 
+    list.push(...collegeAlarms(now));
+
     list.sort((a, b) => a.schedule.at - b.schedule.at);
     if (list.length) await LN.schedule({ notifications: list.slice(0, 400) });
     localStorage.setItem('progress_late_alerts', JSON.stringify(lateSent.slice(-100)));
@@ -706,6 +708,208 @@
     const hint = document.getElementById('addEventForm').previousElementSibling;
     if (hint) hint.textContent = 'Events with the alert ticked notify you 1 hour before.';
     enableNativeAlerts();
+  }
+
+  // --- College: timetable and academic calendar (NIT Warangal, Spring 2026-27, ME IV-B) ---
+  const COURSES = {
+    PM:  { name: 'Project Management', code: 'ME465', slot: 'C', credits: 3, faculty: 'Prof. Gangadharudu Talla', color: '#3B6EA8' },
+    FCT: { name: 'Fuel Cell Technology', code: 'ME471', slot: 'E', credits: 3, faculty: 'Prof. Satyanand Abraham', color: '#4F7F52' },
+    SEM: { name: 'Seminar', code: 'ME498', slot: 'X', credits: 1, faculty: 'SA, VPCM, RNR, YRK', color: '#B7791F' },
+    PRJ: { name: 'Project Work', code: 'ME499', slot: 'Y', credits: 4, faculty: 'SSR, GNS, GR, SR, SNL', color: '#6B5CA5' }
+  };
+  const ROOM = 'B 313';
+  // 1 = Monday ... 5 = Friday
+  const TIMETABLE = {
+    1: [['12:05', '13:00', 'FCT'], ['15:00', '17:00', 'SEM']],
+    2: [['11:05', '12:00', 'PM'], ['14:00', '14:55', 'FCT']],
+    3: [['09:00', '09:55', 'FCT'], ['14:00', '14:55', 'PM']],
+    4: [['10:00', '10:55', 'PM']],
+    5: [['10:00', '13:00', 'PRJ']]
+  };
+  const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const CLASSWORK = ['2026-12-18', '2027-03-30'];
+  // Days that follow another weekday's timetable.
+  const FOLLOWS = {
+    '2026-12-19': 1, '2026-12-26': 2, '2027-01-02': 3, '2027-01-09': 4, '2027-01-16': 5, '2027-01-23': 4,
+    '2027-02-27': 2, '2027-03-01': 5, '2027-03-13': 4, '2027-03-20': 3, '2027-03-27': 5
+  };
+  const HOLIDAYS = {
+    '2026-12-25': 'Christmas', '2027-01-14': 'Makar Sankranti', '2027-01-26': 'Republic Day', '2027-03-10': 'Id-ul-Fitr',
+    '2027-03-23': 'Holi', '2027-03-26': 'Good Friday', '2027-04-19': 'Mahavir Jayanti'
+  };
+  // [start, end, title, kind, stops classes]
+  const ACADEMIC = [
+    ['2026-12-18', '2026-12-18', 'Classwork begins', 'info'],
+    ['2026-12-24', '2026-12-24', 'Last date for registration', 'info'],
+    ['2027-01-28', '2027-02-04', 'Mid-semester exams', 'exam', true],
+    ['2027-02-05', '2027-02-05', 'Sports Day', 'event'],
+    ['2027-02-12', '2027-02-12', 'Mid-sem answer script verification', 'info'],
+    ['2027-02-13', '2027-02-14', 'CURA', 'event'],
+    ['2027-03-05', '2027-03-06', 'Spring Spree', 'event', true],
+    ['2027-03-27', '2027-03-27', 'Farewell Day', 'event'],
+    ['2027-03-30', '2027-03-30', 'Last working day', 'info'],
+    ['2027-04-01', '2027-04-08', 'End-semester exams', 'exam', true],
+    ['2027-04-12', '2027-04-14', 'End-sem answer script verification', 'info'],
+    ['2027-04-12', '2027-07-09', 'Summer vacation', 'event'],
+    ['2027-04-30', '2027-04-30', 'Spring semester results', 'info'],
+    ['2027-05-03', '2027-05-09', 'Registration: summer courses and makeup exams', 'info'],
+    ['2027-05-10', '2027-05-10', 'Summer classwork begins', 'info'],
+    ['2027-06-03', '2027-06-25', 'Makeup exams', 'exam'],
+    ['2027-07-12', '2027-07-18', 'Autumn semester fee and registration', 'info'],
+    ['2027-07-19', '2027-07-19', 'Autumn semester begins', 'info']
+  ];
+  const KIND_ICON = { exam: '📝', holiday: '🎉', event: '🎪', info: '📌', saturday: '🔁' };
+
+  const dateFromKey = key => new Date(`${key}T00:00:00`);
+  const niceDate = key => dateFromKey(key).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  const daysBetween = (from, to) => Math.round((dateFromKey(to) - dateFromKey(from)) / 86400000);
+
+  // Everything the college has planned for one date.
+  function collegeDay(key) {
+    const weekday = dateFromKey(key).getDay();
+    const events = ACADEMIC.filter(e => key >= e[0] && key <= e[1] && e[3] !== 'info' && e[2] !== 'Summer vacation' || key === e[0] && e[3] === 'info');
+    const stop = events.find(e => e[4]);
+    const holiday = HOLIDAYS[key];
+    const follows = FOLLOWS[key];
+    const inTerm = key >= CLASSWORK[0] && key <= CLASSWORK[1];
+    const classes = inTerm && !holiday && !stop ? (TIMETABLE[follows || weekday] || []) : [];
+    const notes = [];
+    if (holiday) notes.push(`${KIND_ICON.holiday} Holiday: ${holiday}`);
+    events.forEach(e => notes.push(`${KIND_ICON[e[3]]} ${e[2]}`));
+    if (follows && classes.length) notes.push(`${KIND_ICON.saturday} Follows ${WEEKDAYS[follows]}'s timetable`);
+    return { classes, notes, holiday, follows };
+  }
+
+  function classRow([start, end, id]) {
+    const c = COURSES[id];
+    return `<div class="flex items-center gap-2.5 py-1.5">
+      <span class="w-1.5 self-stretch rounded-full shrink-0" style="background-color:${c.color}"></span>
+      <div class="min-w-0 flex-1">
+        <p class="text-xs font-extrabold text-coffee-900 truncate">${c.name}</p>
+        <p class="text-[10px] font-bold text-coffee-500">${formatTimeDisplay(start)} - ${formatTimeDisplay(end)} ${id === 'PM' || id === 'FCT' ? ` · Room ${ROOM}` : ''}</p>
+      </div>
+    </div>`;
+  }
+
+  function nextClass() {
+    const now = new Date();
+    for (let ahead = 0; ahead < 45; ahead++) {
+      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead);
+      const key = getDayDateKey(day);
+      const found = collegeDay(key).classes.find(c => new Date(`${key}T${c[1]}:00`) > now);
+      if (found) return { key, ahead, start: found[0], course: COURSES[found[2]] };
+    }
+    return null;
+  }
+
+  function renderCollegeCard() {
+    const today = getDayDateKey(new Date());
+    const next = nextClass();
+    const when = next && (next.ahead === 0 ? 'Today' : next.ahead === 1 ? 'Tomorrow' : niceDate(next.key));
+    const ongoing = next && next.ahead === 0 && new Date(`${next.key}T${next.start}:00`) <= new Date();
+    document.getElementById('collegeNext').textContent = next
+      ? `${ongoing ? 'Now' : when + ' ' + formatTimeDisplay(next.start)} · ${next.course.name}`
+      : 'No classes coming up';
+
+    const exam = ACADEMIC.find(e => e[3] === 'exam' && e[1] >= today);
+    document.getElementById('collegeCountdown').textContent = !exam ? ''
+      : exam[0] <= today ? `📝 ${exam[2]} are on`
+      : `📝 ${exam[2]} in ${daysBetween(today, exam[0])} days`;
+  }
+
+  function renderDayClasses(dateKey) {
+    const day = collegeDay(dateKey);
+    document.getElementById('dayCollegeNotes').innerHTML = day.notes.map(n => `<p class="text-[11px] font-bold text-coffee-800 mb-1">${n}</p>`).join('');
+    document.getElementById('dayClassList').innerHTML = day.classes.length
+      ? day.classes.map(classRow).join('')
+      : '<p class="text-xs text-coffee-400 italic py-1">No classes.</p>';
+  }
+
+  function renderCollegeSheet() {
+    const today = getDayDateKey(new Date());
+    document.getElementById('collegeWeek').innerHTML = [1, 2, 3, 4, 5].map(d => `
+      <div class="border-b border-cream-200 last:border-0 py-1.5">
+        <p class="text-[10px] font-extrabold uppercase tracking-wider text-caramel-600">${WEEKDAYS[d]}</p>
+        ${TIMETABLE[d].map(classRow).join('')}
+      </div>`).join('');
+
+    const upcoming = [
+      ...ACADEMIC.map(e => ({ start: e[0], end: e[1], title: e[2], kind: e[3] })),
+      ...Object.entries(HOLIDAYS).map(([date, name]) => ({ start: date, end: date, title: name, kind: 'holiday' })),
+      ...Object.entries(FOLLOWS).map(([date, d]) => ({ start: date, end: date, title: `${WEEKDAYS[d]} timetable (compensatory)`, kind: 'saturday' }))
+    ].filter(e => e.end >= today).sort((a, b) => a.start.localeCompare(b.start));
+    document.getElementById('collegeDates').innerHTML = upcoming.map(e => `
+      <div class="flex items-start gap-2 py-1.5 border-b border-cream-200 last:border-0">
+        <span class="shrink-0">${KIND_ICON[e.kind]}</span>
+        <div class="min-w-0">
+          <p class="text-xs font-bold text-coffee-900">${e.title}</p>
+          <p class="text-[10px] font-bold text-coffee-500">${niceDate(e.start)}${e.end !== e.start ? ' to ' + niceDate(e.end) : ''}</p>
+        </div>
+      </div>`).join('');
+
+    document.getElementById('collegeCourses').innerHTML = Object.values(COURSES).map(c => `
+      <div class="py-1.5 border-b border-cream-200 last:border-0">
+        <p class="text-xs font-extrabold text-coffee-900">${c.name}</p>
+        <p class="text-[10px] font-bold text-coffee-500">${c.code} · Slot ${c.slot} · ${c.credits} credit${c.credits > 1 ? 's' : ''} · ${c.faculty}</p>
+      </div>`).join('');
+
+    const prefs = trackerData.college || {};
+    document.getElementById('classAlertToggle').checked = prefs.classAlerts !== false;
+    document.getElementById('dateAlertToggle').checked = prefs.dateAlerts !== false;
+    document.getElementById('collegeAlerts').classList.toggle('hidden', !NATIVE);
+  }
+
+  // Notifications: 10 minutes before class, and 6 PM before exams, holidays and working Saturdays.
+  function collegeAlarms(now) {
+    const prefs = trackerData.college || {};
+    const list = [];
+    for (let ahead = 0; ahead < 45; ahead++) {
+      const day = new Date();
+      day.setDate(day.getDate() + ahead);
+      const key = getDayDateKey(day);
+      if (prefs.classAlerts !== false && ahead < 14) {
+        collegeDay(key).classes.forEach(([start, , id]) => {
+          const at = new Date(new Date(`${key}T${start}:00`).getTime() - 10 * 60 * 1000);
+          if (at.getTime() <= now) return;
+          list.push({
+            id: notificationId(`class:${key}:${start}`),
+            title: `${COURSES[id].name} in 10 minutes`,
+            body: `${formatTimeDisplay(start)}${id === 'PM' || id === 'FCT' ? ` · Room ${ROOM}` : ''}`,
+            channelId: CHANNEL_ID, schedule: { at, allowWhileIdle: true }
+          });
+        });
+      }
+      if (prefs.dateAlerts !== false) {
+        const info = collegeDay(key);
+        const exam = ACADEMIC.find(e => e[3] === 'exam' && e[0] === key);
+        const title = exam ? `Tomorrow: ${exam[2]} begin`
+          : info.holiday ? `Tomorrow is a holiday: ${info.holiday}`
+          : info.follows && info.classes.length ? `Tomorrow: ${WEEKDAYS[info.follows]} timetable` : '';
+        const at = new Date(day);
+        at.setDate(at.getDate() - 1);
+        at.setHours(18, 0, 0, 0);
+        if (!title || at.getTime() <= now) continue;
+        list.push({ id: notificationId(`college:${key}`), title, body: niceDate(key), channelId: CHANNEL_ID, schedule: { at, allowWhileIdle: true } });
+      }
+    }
+    return list;
+  }
+
+  function setUpCollege() {
+    const open = () => { renderCollegeSheet(); showModal('collegeModal', 'collegeCardSheet'); };
+    document.getElementById('collegeCard').addEventListener('click', open);
+    document.getElementById('closeCollegeModal').addEventListener('click', () => hideModal('collegeModal', 'collegeCardSheet'));
+    document.getElementById('collegeModal').addEventListener('click', e => {
+      if (e.target.id === 'collegeModal') hideModal('collegeModal', 'collegeCardSheet');
+    });
+    [['classAlertToggle', 'classAlerts'], ['dateAlertToggle', 'dateAlerts']].forEach(([id, key]) => {
+      document.getElementById(id).addEventListener('change', e => {
+        trackerData.college = { ...trackerData.college, [key]: e.target.checked };
+        saveData();
+      });
+    });
+    setInterval(renderCollegeCard, 60000);
+    document.addEventListener('visibilitychange', renderCollegeCard);
   }
 
   // --- Date & Time Utilities ---
@@ -1096,6 +1300,7 @@
     const noteBox = document.getElementById('dayNoteInput');
     noteBox.dataset.date = dateKey;
     noteBox.value = (trackerData.dayNotes || {})[dateKey] || '';
+    renderDayClasses(dateKey);
 
     const dayFullNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1733,6 +1938,7 @@
     renderGoalsCards();
     renderDailyBarChart();
     renderMiniCalendar();
+    renderCollegeCard();
     updateSoundUI();
     updateNotificationUI();
     checkUpcomingEventReminders();
@@ -2259,5 +2465,6 @@
     }
   });
 
+  setUpCollege();
   if (NATIVE) setUpNativeScreen();
 })();

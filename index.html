@@ -382,6 +382,16 @@
       </div>
     </div>
 
+    <!-- COLLEGE: NEXT CLASS AND EXAM COUNTDOWN -->
+    <button type="button" id="collegeCard" class="w-full flex items-center gap-3 text-left bg-white border border-cream-200 rounded-2xl px-3 py-2.5 mb-3 shadow-2xs touch-btn">
+      <span class="w-9 h-9 rounded-xl bg-cream-100 text-coffee-800 flex items-center justify-center shrink-0"><i class="fa-solid fa-graduation-cap"></i></span>
+      <span class="min-w-0 flex-1">
+        <span id="collegeNext" class="block text-xs font-extrabold text-coffee-900"></span>
+        <span id="collegeCountdown" class="block text-[10px] font-bold text-coffee-500"></span>
+      </span>
+      <i class="fa-solid fa-chevron-right text-xs text-coffee-400"></i>
+    </button>
+
     <!-- WEEKLY MOMENTUM & SUMMARY CARD (CLEAN & UNIFIED) -->
     <div class="bg-white border border-cream-200/90 rounded-2xl p-3.5 mb-2.5 shadow-2xs">
       <div class="flex items-center justify-between mb-2">
@@ -568,6 +578,13 @@
           </div>
         </div>
 
+        <!-- CLASSES FOR THIS DAY -->
+        <div class="bg-white rounded-2xl p-3.5 border border-cream-300 shadow-2xs">
+          <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-2"><i class="fa-solid fa-graduation-cap text-caramel-600"></i> Classes</h4>
+          <div id="dayCollegeNotes"></div>
+          <div id="dayClassList"></div>
+        </div>
+
         <!-- SPECIFIC EVENTS FOR THIS DAY ONLY WITH 1-HOUR REMINDER -->
         <div class="bg-white rounded-2xl p-3.5 border border-cream-300 shadow-2xs">
           <div class="flex items-center justify-between mb-1.5">
@@ -746,6 +763,37 @@
 
   <div id="modeToast" role="status" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[60] px-3 py-1.5 rounded-full text-xs font-bold bg-coffee-800 text-cream-50 shadow-lg whitespace-nowrap"></div>
 
+  <!-- MODAL: COLLEGE -->
+  <div id="collegeModal" class="fixed inset-0 bg-coffee-950/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50 hidden opacity-0 transition-opacity duration-200">
+    <div id="collegeCardSheet" class="bg-cream-50 rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-md w-full border border-cream-300 overflow-hidden transform translate-y-6 sm:translate-y-0 transition-transform duration-200 max-h-[90vh] flex flex-col">
+      <div class="p-4 border-b border-cream-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-coffee-900">College</h3>
+          <p class="text-[10px] font-bold text-coffee-500">NIT Warangal · ME IV Year, Section B · Spring 2026-27</p>
+        </div>
+        <button id="closeCollegeModal" class="text-coffee-600 text-xl p-1 touch-btn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-4 space-y-3 overflow-y-auto">
+        <div id="collegeAlerts" class="bg-white rounded-2xl p-3.5 border border-cream-200 space-y-2 text-xs font-bold text-coffee-800">
+          <label class="flex items-center gap-2"><input type="checkbox" id="classAlertToggle" class="accent-coffee-800"> Alert 10 minutes before each class</label>
+          <label class="flex items-center gap-2"><input type="checkbox" id="dateAlertToggle" class="accent-coffee-800"> Alert the day before exams, holidays and working Saturdays</label>
+        </div>
+        <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
+          <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">Weekly timetable</h4>
+          <div id="collegeWeek"></div>
+        </div>
+        <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
+          <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">Upcoming dates</h4>
+          <div id="collegeDates"></div>
+        </div>
+        <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
+          <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">My courses (11 credits)</h4>
+          <div id="collegeCourses"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: SETTINGS & BACKUP -->
   <div id="settingsModal" class="fixed inset-0 bg-coffee-950/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50 hidden opacity-0 transition-opacity duration-200">
     <div class="bg-cream-50 rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-md w-full border border-cream-300 overflow-hidden transform translate-y-6 sm:translate-y-0 transition-transform duration-200 max-h-[90vh] flex flex-col" id="settingsCard">
@@ -861,7 +909,7 @@
       } catch (err) {}
     };
   </script>
-  <script src="app.js?v=20261226_v15"></script>
+  <script src="app.js?v=20261226_v16"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

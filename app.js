@@ -1384,6 +1384,32 @@
     document.getElementById('statOverallStreak').innerHTML = `<i class="fa-solid fa-fire text-amber-600"></i> ${streak}d`;
   }
 
+  // --- Habit order ---
+  let reorderMode = false;
+
+  function visibleGoals() {
+    return trackerData.goals.filter(g => activeFilter === 'all' || (g.timeOfDay || 'Anytime') === activeFilter);
+  }
+
+  window.moveGoal = function (goalId, step) {
+    const shown = visibleGoals();
+    const from = shown.findIndex(g => g.id === goalId);
+    const other = shown[from + step];
+    if (from < 0 || !other) return;
+    const list = trackerData.goals;
+    const a = list.indexOf(shown[from]);
+    const b = list.indexOf(other);
+    [list[a], list[b]] = [list[b], list[a]];
+    saveData();
+    renderAll();
+  };
+
+  document.getElementById('reorderBtn').addEventListener('click', () => {
+    reorderMode = !reorderMode;
+    document.getElementById('reorderLabel').textContent = reorderMode ? 'Done' : 'Reorder';
+    renderGoalsCards();
+  });
+
   function renderGoalsCards() {
     const container = document.getElementById('goalsCardsList');
     const emptyState = document.getElementById('noGoalsState');
@@ -1445,12 +1471,17 @@
               <span class="text-[10px] font-black px-2 py-0.5 rounded-full ${isMet ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-cream-100 text-coffee-800'}">
                 ${countTicked}/${goal.target} ✓
               </span>
+              ${reorderMode ? `
+              <button onclick="window.moveGoal('${goal.id}', -1)" class="w-8 h-8 rounded-lg bg-cream-100 text-coffee-800 touch-btn" aria-label="Move up"><i class="fa-solid fa-arrow-up text-xs"></i></button>
+              <button onclick="window.moveGoal('${goal.id}', 1)" class="w-8 h-8 rounded-lg bg-cream-100 text-coffee-800 touch-btn" aria-label="Move down"><i class="fa-solid fa-arrow-down text-xs"></i></button>
+              ` : `
               <button onclick="window.openEditGoal('${goal.id}')" class="p-1 text-coffee-400 hover:text-coffee-800 touch-btn" title="Edit">
                 <i class="fa-solid fa-pen-to-square text-xs"></i>
               </button>
               <button onclick="window.deleteGoal('${goal.id}')" class="p-1 text-coffee-400 hover:text-rose-700 touch-btn" title="Delete">
                 <i class="fa-solid fa-trash-can text-xs"></i>
               </button>
+              `}
             </div>
           </div>
 
@@ -1489,6 +1520,12 @@
     container.innerHTML = html;
   }
 
+  function themeColour(name) {
+    return `rgb(${getComputedStyle(document.documentElement).getPropertyValue(name).trim().split(' ').join(',')})`;
+  }
+
+  window.addEventListener('lookchange', () => { if (trackerData) renderAll(); });
+
   function renderDailyBarChart() {
     const canvas = document.getElementById('dailyBarChart');
     if (!canvas) return;
@@ -1517,7 +1554,7 @@
         datasets: [{
           label: 'Tasks Ticked ✓',
           data: dayCounts,
-          backgroundColor: dayCounts.map(cnt => cnt > 0 ? '#234034' : '#EEEBE1'),
+          backgroundColor: dayCounts.map(cnt => cnt > 0 ? themeColour('--coffee-800') : themeColour('--cream-200')),
           borderRadius: 8,
           borderSkipped: false,
           maxBarThickness: 32
@@ -1535,9 +1572,9 @@
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: '#172B22',
-            titleFont: { family: 'Manrope', weight: '700', size: 12 },
-            bodyFont: { family: 'Manrope', size: 12 },
+            backgroundColor: '#14201a',
+            titleFont: { family: getComputedStyle(document.body).fontFamily, weight: '700', size: 12 },
+            bodyFont: { family: getComputedStyle(document.body).fontFamily, size: 12 },
             padding: 10,
             cornerRadius: 10,
             callbacks: {
@@ -1549,18 +1586,18 @@
           x: {
             grid: { display: false },
             ticks: {
-              font: { family: 'Manrope', size: 11, weight: '700' },
-              color: '#31473A'
+              font: { family: getComputedStyle(document.body).fontFamily, size: 11, weight: '700' },
+              color: themeColour('--coffee-700')
             }
           },
           y: {
             beginAtZero: true,
             ticks: {
               stepSize: 1,
-              font: { family: 'Manrope', size: 10, weight: '600' },
-              color: '#5F7D6C'
+              font: { family: getComputedStyle(document.body).fontFamily, size: 10, weight: '600' },
+              color: themeColour('--coffee-500')
             },
-            grid: { color: '#EEEBE1' }
+            grid: { color: themeColour('--cream-200') }
           }
         }
       }

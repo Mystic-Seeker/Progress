@@ -388,6 +388,7 @@
       <span class="min-w-0 flex-1">
         <span id="collegeNext" class="block text-xs font-extrabold text-coffee-900"></span>
         <span id="collegeCountdown" class="block text-[10px] font-bold text-coffee-500"></span>
+        <span id="myExamCountdown" class="block text-[10px] font-bold text-caramel-600"></span>
       </span>
       <i class="fa-solid fa-chevron-right text-xs text-coffee-400"></i>
     </button>
@@ -768,12 +769,30 @@
     <div id="collegeCardSheet" class="bg-cream-50 rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-md w-full border border-cream-300 overflow-hidden transform translate-y-6 sm:translate-y-0 transition-transform duration-200 max-h-[90vh] flex flex-col">
       <div class="p-4 border-b border-cream-200 flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold text-coffee-900">College</h3>
+          <h3 class="text-base font-bold text-coffee-900">College & Exams</h3>
           <p class="text-[10px] font-bold text-coffee-500">NIT Warangal · ME IV Year, Section B · Spring 2026-27</p>
         </div>
         <button id="closeCollegeModal" class="text-coffee-600 text-xl p-1 touch-btn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="p-4 space-y-3 overflow-y-auto">
+        <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
+          <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-2">🎯 My exams</h4>
+          <form id="addExamForm" class="space-y-2 mb-2">
+            <input type="text" id="examName" required maxlength="60" placeholder="Exam name (e.g. SSC JE, ESE)" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900">
+            <select id="examType" aria-label="Type of date" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900">
+              <option value="exam">📝 Exam date</option>
+              <option value="apply">✍️ Last date to apply</option>
+              <option value="admit">🎫 Admit card</option>
+              <option value="result">🏆 Result</option>
+            </select>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="text-[10px] font-bold text-coffee-500">Date<input type="date" id="examDate" required class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
+              <label class="text-[10px] font-bold text-coffee-500">Time (optional)<input type="time" id="examTime" class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
+            </div>
+            <button type="submit" class="w-full py-2 rounded-xl text-xs font-bold bg-coffee-800 text-cream-50 touch-btn">+ Add date</button>
+          </form>
+          <div id="myExamList"></div>
+        </div>
         <div id="collegeAlerts" class="bg-white rounded-2xl p-3.5 border border-cream-200 space-y-2 text-xs font-bold text-coffee-800">
           <label class="flex items-center gap-2"><input type="checkbox" id="classAlertToggle" class="accent-coffee-800"> Alert 10 minutes before each class</label>
           <label class="flex items-center gap-2"><input type="checkbox" id="dateAlertToggle" class="accent-coffee-800"> Alert the day before exams, holidays and working Saturdays</label>
@@ -787,7 +806,7 @@
           <div id="collegeDates"></div>
         </div>
         <div class="bg-white rounded-2xl p-3.5 border border-cream-200">
-          <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">My courses (11 credits)</h4>
+          <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900 mb-1">My courses</h4>
           <div id="collegeCourses"></div>
         </div>
       </div>
@@ -909,7 +928,7 @@
       } catch (err) {}
     };
   </script>
-  <script src="app.js?v=20261226_v16"></script>
+  <script src="app.js?v=20261226_v17"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

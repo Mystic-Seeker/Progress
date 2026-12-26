@@ -657,7 +657,7 @@
       }
     });
 
-    list.push(...collegeAlarms(now));
+    list.push(...collegeAlarms(now), ...examAlarms(now));
 
     list.sort((a, b) => a.schedule.at - b.schedule.at);
     if (list.length) await LN.schedule({ notifications: list.slice(0, 400) });
@@ -713,18 +713,16 @@
   // --- College: timetable and academic calendar (NIT Warangal, Spring 2026-27, ME IV-B) ---
   const COURSES = {
     PM:  { name: 'Project Management', code: 'ME465', slot: 'C', credits: 3, faculty: 'Prof. Gangadharudu Talla', color: '#3B6EA8' },
-    FCT: { name: 'Fuel Cell Technology', code: 'ME471', slot: 'E', credits: 3, faculty: 'Prof. Satyanand Abraham', color: '#4F7F52' },
-    SEM: { name: 'Seminar', code: 'ME498', slot: 'X', credits: 1, faculty: 'SA, VPCM, RNR, YRK', color: '#B7791F' },
-    PRJ: { name: 'Project Work', code: 'ME499', slot: 'Y', credits: 4, faculty: 'SSR, GNS, GR, SR, SNL', color: '#6B5CA5' }
+    FCT: { name: 'Fuel Cell Technology', code: 'ME471', slot: 'E', credits: 3, faculty: 'Prof. Satyanand Abraham', color: '#4F7F52' }
   };
   const ROOM = 'B 313';
   // 1 = Monday ... 5 = Friday
   const TIMETABLE = {
-    1: [['12:05', '13:00', 'FCT'], ['15:00', '17:00', 'SEM']],
+    1: [['12:05', '13:00', 'FCT']],
     2: [['11:05', '12:00', 'PM'], ['14:00', '14:55', 'FCT']],
     3: [['09:00', '09:55', 'FCT'], ['14:00', '14:55', 'PM']],
     4: [['10:00', '10:55', 'PM']],
-    5: [['10:00', '13:00', 'PRJ']]
+    5: []
   };
   const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const CLASSWORK = ['2026-12-18', '2027-03-30'];
@@ -786,7 +784,7 @@
       <span class="w-1.5 self-stretch rounded-full shrink-0" style="background-color:${c.color}"></span>
       <div class="min-w-0 flex-1">
         <p class="text-xs font-extrabold text-coffee-900 truncate">${c.name}</p>
-        <p class="text-[10px] font-bold text-coffee-500">${formatTimeDisplay(start)} - ${formatTimeDisplay(end)} ${id === 'PM' || id === 'FCT' ? ` · Room ${ROOM}` : ''}</p>
+        <p class="text-[10px] font-bold text-coffee-500">${formatTimeDisplay(start)} - ${formatTimeDisplay(end)}  · Room ${ROOM}</p>
       </div>
     </div>`;
   }
@@ -815,11 +813,16 @@
     document.getElementById('collegeCountdown').textContent = !exam ? ''
       : exam[0] <= today ? `📝 ${exam[2]} are on`
       : `📝 ${exam[2]} in ${daysBetween(today, exam[0])} days`;
+
+    const mine = myExams().find(i => i.date >= today);
+    document.getElementById('myExamCountdown').textContent = mine ? `🎯 ${examLabel(mine)} · ${daysLeft(mine.date)}` : '';
   }
 
   function renderDayClasses(dateKey) {
     const day = collegeDay(dateKey);
-    document.getElementById('dayCollegeNotes').innerHTML = day.notes.map(n => `<p class="text-[11px] font-bold text-coffee-800 mb-1">${n}</p>`).join('');
+    const mine = myExams().filter(i => i.date === dateKey)
+      .map(i => `🎯 ${escapeText(examLabel(i))}${i.time ? ' at ' + formatTimeDisplay(i.time) : ''}`);
+    document.getElementById('dayCollegeNotes').innerHTML = [...mine, ...day.notes].map(n => `<p class="text-[11px] font-bold text-coffee-800 mb-1">${n}</p>`).join('');
     document.getElementById('dayClassList').innerHTML = day.classes.length
       ? day.classes.map(classRow).join('')
       : '<p class="text-xs text-coffee-400 italic py-1">No classes.</p>';
@@ -830,7 +833,7 @@
     document.getElementById('collegeWeek').innerHTML = [1, 2, 3, 4, 5].map(d => `
       <div class="border-b border-cream-200 last:border-0 py-1.5">
         <p class="text-[10px] font-extrabold uppercase tracking-wider text-caramel-600">${WEEKDAYS[d]}</p>
-        ${TIMETABLE[d].map(classRow).join('')}
+        ${TIMETABLE[d].map(classRow).join('') || '<p class="text-xs text-coffee-400 italic py-1">No classes.</p>'}
       </div>`).join('');
 
     const upcoming = [
@@ -853,6 +856,8 @@
         <p class="text-[10px] font-bold text-coffee-500">${c.code} · Slot ${c.slot} · ${c.credits} credit${c.credits > 1 ? 's' : ''} · ${c.faculty}</p>
       </div>`).join('');
 
+    renderMyExams();
+
     const prefs = trackerData.college || {};
     document.getElementById('classAlertToggle').checked = prefs.classAlerts !== false;
     document.getElementById('dateAlertToggle').checked = prefs.dateAlerts !== false;
@@ -874,7 +879,7 @@
           list.push({
             id: notificationId(`class:${key}:${start}`),
             title: `${COURSES[id].name} in 10 minutes`,
-            body: `${formatTimeDisplay(start)}${id === 'PM' || id === 'FCT' ? ` · Room ${ROOM}` : ''}`,
+            body: `${formatTimeDisplay(start)} · Room ${ROOM}`,
             channelId: CHANNEL_ID, schedule: { at, allowWhileIdle: true }
           });
         });
@@ -895,7 +900,79 @@
     return list;
   }
 
+  // --- My exams: government exam dates added by hand ---
+  const EXAM_TYPES = { exam: ['📝', 'Exam'], apply: ['✍️', 'Last date to apply'], admit: ['🎫', 'Admit card'], result: ['🏆', 'Result'] };
+  const escapeText = text => String(text).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+  const myExams = () => [...(trackerData.myExams || [])].sort((a, b) => a.date.localeCompare(b.date));
+  const examLabel = item => item.type === 'exam' ? item.name : `${item.name}: ${EXAM_TYPES[item.type][1]}`;
+  const daysLeft = date => {
+    const days = daysBetween(getDayDateKey(new Date()), date);
+    return days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 0 ? `in ${days} days` : 'Over';
+  };
+
+  function renderMyExams() {
+    const today = getDayDateKey(new Date());
+    const items = myExams();
+    const ordered = [...items.filter(i => i.date >= today), ...items.filter(i => i.date < today)];
+    document.getElementById('myExamList').innerHTML = ordered.length ? ordered.map(item => `
+      <div class="flex items-center gap-2 py-1.5 border-b border-cream-200 last:border-0" style="${item.date < today ? 'opacity:0.5' : ''}">
+        <span class="shrink-0">${EXAM_TYPES[item.type][0]}</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-bold text-coffee-900 break-words">${escapeText(examLabel(item))}</p>
+          <p class="text-[10px] font-bold text-coffee-500">${niceDate(item.date)} ${item.date.slice(0, 4)}${item.time ? ' · ' + formatTimeDisplay(item.time) : ''} · ${daysLeft(item.date)}</p>
+        </div>
+        <button type="button" data-delete-exam="${item.id}" class="p-2 text-coffee-400 touch-btn" aria-label="Delete"><i class="fa-solid fa-trash-can text-xs"></i></button>
+      </div>`).join('') : '<p class="text-xs text-coffee-400 italic py-1">No exam dates added yet.</p>';
+  }
+
+  // Alerts at 6 PM a week, 3 days and 1 day before, and at 7 AM on the day itself.
+  function examAlarms(now) {
+    const list = [];
+    myExams().forEach(item => {
+      [[7, 18, 'In 1 week'], [3, 18, 'In 3 days'], [1, 18, 'Tomorrow'], [0, 7, 'Today']].forEach(([before, hour, lead]) => {
+        const at = dateFromKey(item.date);
+        at.setDate(at.getDate() - before);
+        at.setHours(hour, 0, 0, 0);
+        if (at.getTime() <= now) return;
+        list.push({
+          id: notificationId(`exam:${item.id}:${before}`),
+          title: `${lead}: ${examLabel(item)}`,
+          body: `${niceDate(item.date)}${item.time ? ' at ' + formatTimeDisplay(item.time) : ''}`,
+          channelId: CHANNEL_ID, schedule: { at, allowWhileIdle: true }
+        });
+      });
+    });
+    return list;
+  }
+
+  function setUpMyExams() {
+    document.getElementById('addExamForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = document.getElementById('examName').value.trim();
+      const date = document.getElementById('examDate').value;
+      if (!name || !date) return;
+      trackerData.myExams = [...(trackerData.myExams || []), {
+        id: 'exam_' + Date.now(), name, date,
+        type: document.getElementById('examType').value,
+        time: document.getElementById('examTime').value
+      }];
+      saveData();
+      e.target.reset();
+      renderMyExams();
+      renderCollegeCard();
+    });
+    document.getElementById('myExamList').addEventListener('click', e => {
+      const button = e.target.closest('[data-delete-exam]');
+      if (!button || !confirm('Delete this date?')) return;
+      trackerData.myExams = trackerData.myExams.filter(i => i.id !== button.dataset.deleteExam);
+      saveData();
+      renderMyExams();
+      renderCollegeCard();
+    });
+  }
+
   function setUpCollege() {
+    setUpMyExams();
     const open = () => { renderCollegeSheet(); showModal('collegeModal', 'collegeCardSheet'); };
     document.getElementById('collegeCard').addEventListener('click', open);
     document.getElementById('closeCollegeModal').addEventListener('click', () => hideModal('collegeModal', 'collegeCardSheet'));

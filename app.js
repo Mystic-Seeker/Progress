@@ -242,13 +242,16 @@
 
   // Rich Brown Palette
   const BROWN_PALETTE = {
-    espresso: '#3D2A1C',
-    mocha: '#5A3A24',
-    caramel: '#8C5338',
-    sage: '#4A6B53',
-    terracotta: '#A64B2A',
-    walnut: '#2D1E18'
+    espresso: '#2F7F78',
+    mocha: '#3B6EA8',
+    caramel: '#B7791F',
+    sage: '#4F7F52',
+    terracotta: '#B4536A',
+    walnut: '#4B5563'
   };
+
+  // Habits saved with the old brown colours move to the new ones.
+  const OLD_COLOURS = { '#3D2A1C': '#2F7F78', '#5A3A24': '#3B6EA8', '#8C5338': '#B7791F', '#4A6B53': '#4F7F52', '#A64B2A': '#B4536A', '#2D1E18': '#4B5563' };
 
   const CATEGORY_ICONS = {
     Habit: 'fa-seedling',
@@ -613,7 +616,27 @@
       });
     });
 
-    // Fixed-day habits: 6 PM on the evening before, for the next 12 weeks.
+    // Habit reminders at the chosen time, for the next 30 days. Ticked days stay quiet.
+    trackerData.goals.filter(g => g.remindAt).forEach(goal => {
+      const [hour, minute] = goal.remindAt.split(':').map(Number);
+      for (let ahead = 0; ahead < 30; ahead++) {
+        const at = new Date();
+        at.setDate(at.getDate() + ahead);
+        at.setHours(hour, minute, 0, 0);
+        const index = (at.getDay() + 6) % 7;
+        if (at.getTime() <= now || !isScheduled(goal, index)) continue;
+        if (((trackerData.logs[getWeekKey(at)] || {})[goal.id] || [])[index] === 1) continue;
+        list.push({
+          id: notificationId(`${goal.id}:time@${getDayDateKey(at)}`),
+          title: goal.name,
+          body: 'Time for your habit.',
+          channelId: CHANNEL_ID,
+          schedule: { at, allowWhileIdle: true }
+        });
+      }
+    });
+
+    // Fixed-day habits: the evening before, for the next 12 weeks.
     trackerData.goals.filter(g => hasFixedDays(g) && g.remindBefore !== false).forEach(goal => {
       for (let ahead = 1; ahead <= 84; ahead++) {
         const day = new Date();
@@ -621,7 +644,8 @@
         if (!goal.days.includes((day.getDay() + 6) % 7)) continue;
         const at = new Date(day);
         at.setDate(at.getDate() - 1);
-        at.setHours(18, 0, 0, 0);
+        const [beforeHour, beforeMinute] = (goal.beforeAt || '18:00').split(':').map(Number);
+        at.setHours(beforeHour, beforeMinute, 0, 0);
         if (at.getTime() <= now) continue;
         list.push({
           id: notificationId(`${goal.id}@${getDayDateKey(day)}`),
@@ -746,11 +770,11 @@
     const thisMonday = getMonday(today);
 
     const defaultGoals = [
-      { id: 'goal_1', name: 'Morning Workout & Stretch', category: 'Health', timeOfDay: 'Morning', color: '#3D2A1C', target: 5 },
-      { id: 'goal_2', name: 'Drink 2L Water Daily', category: 'Habit', timeOfDay: 'Morning', color: '#8C5338', target: 7 },
-      { id: 'goal_3', name: 'Deep Coding / Work Session', category: 'Work', timeOfDay: 'Afternoon', color: '#2D1E18', target: 5 },
-      { id: 'goal_4', name: 'Read 20 mins of Book', category: 'Study', timeOfDay: 'Evening', color: '#5A3A24', target: 5 },
-      { id: 'goal_5', name: 'Evening Walk / Screen Break', category: 'Personal', timeOfDay: 'Evening', color: '#4A6B53', target: 4 }
+      { id: 'goal_1', name: 'Morning Workout & Stretch', category: 'Health', timeOfDay: 'Morning', color: '#2F7F78', target: 5 },
+      { id: 'goal_2', name: 'Drink 2L Water Daily', category: 'Habit', timeOfDay: 'Morning', color: '#B7791F', target: 7 },
+      { id: 'goal_3', name: 'Deep Coding / Work Session', category: 'Work', timeOfDay: 'Afternoon', color: '#4B5563', target: 5 },
+      { id: 'goal_4', name: 'Read 20 mins of Book', category: 'Study', timeOfDay: 'Evening', color: '#3B6EA8', target: 5 },
+      { id: 'goal_5', name: 'Evening Walk / Screen Break', category: 'Personal', timeOfDay: 'Evening', color: '#4F7F52', target: 4 }
     ];
 
     const logs = {};
@@ -788,6 +812,7 @@
       if (raw) {
         trackerData = JSON.parse(raw);
         if (!trackerData.goals) trackerData.goals = [];
+        trackerData.goals.forEach(g => { g.color = OLD_COLOURS[g.color] || g.color; });
         if (!trackerData.logs) trackerData.logs = {};
         if (!trackerData.notes) trackerData.notes = {};
         if (!trackerData.dayEvents) trackerData.dayEvents = {};
@@ -919,6 +944,7 @@
     // Only the Android app can ring a reminder, so the web version hides the option.
     const row = document.getElementById('goalRemindRow');
     const show = Boolean(NATIVE) && selectedDays.size > 0;
+    document.getElementById('goalTimeRow').classList.toggle('hidden', !NATIVE);
     row.classList.toggle('hidden', !show);
     row.classList.toggle('flex', show);
   }
@@ -1407,6 +1433,7 @@
                 </div>
                 <div class="text-[9px] text-coffee-500 font-bold flex items-center gap-1.5 flex-wrap">
                   <span class="px-1.5 py-0.2 rounded bg-cream-100 text-coffee-700">${goal.category}</span>
+                  ${goal.remindAt ? `<span class="px-1.5 py-0.2 rounded bg-cream-100 text-coffee-700"><i class="fa-solid fa-bell text-[8px]"></i> ${formatTimeDisplay(goal.remindAt)}</span>` : ''}
                   ${hasFixedDays(goal) ? `<span class="px-1.5 py-0.2 rounded bg-cream-100 text-coffee-700">${goal.days.map(i => DAY_SHORT[i]).join(', ')}</span>` : ''}
                   ${goal.timeOfDay && goal.timeOfDay !== 'Anytime' ? `<span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800">${goal.timeOfDay}</span>` : ''}
                   ${habitStreak > 0 ? `<span class="text-caramel-600 font-extrabold flex items-center gap-0.5"><i class="fa-solid fa-fire text-amber-600 text-[8px]"></i> ${habitStreak}d</span>` : ''}
@@ -1490,7 +1517,7 @@
         datasets: [{
           label: 'Tasks Ticked ✓',
           data: dayCounts,
-          backgroundColor: dayCounts.map(cnt => cnt > 0 ? '#3D2A1C' : '#EFE9DC'),
+          backgroundColor: dayCounts.map(cnt => cnt > 0 ? '#234034' : '#EEEBE1'),
           borderRadius: 8,
           borderSkipped: false,
           maxBarThickness: 32
@@ -1508,9 +1535,9 @@
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: '#271B12',
-            titleFont: { family: 'Plus Jakarta Sans', weight: '700', size: 12 },
-            bodyFont: { family: 'Plus Jakarta Sans', size: 12 },
+            backgroundColor: '#172B22',
+            titleFont: { family: 'Manrope', weight: '700', size: 12 },
+            bodyFont: { family: 'Manrope', size: 12 },
             padding: 10,
             cornerRadius: 10,
             callbacks: {
@@ -1522,18 +1549,18 @@
           x: {
             grid: { display: false },
             ticks: {
-              font: { family: 'Plus Jakarta Sans', size: 11, weight: '700' },
-              color: '#523B27'
+              font: { family: 'Manrope', size: 11, weight: '700' },
+              color: '#31473A'
             }
           },
           y: {
             beginAtZero: true,
             ticks: {
               stepSize: 1,
-              font: { family: 'Plus Jakarta Sans', size: 10, weight: '600' },
-              color: '#8C6C4C'
+              font: { family: 'Manrope', size: 10, weight: '600' },
+              color: '#5F7D6C'
             },
-            grid: { color: '#EFE9DC' }
+            grid: { color: '#EEEBE1' }
           }
         }
       }
@@ -1688,7 +1715,7 @@
       confetti({
         particleCount: 85,
         spread: 60,
-        colors: ['#3D2A1C', '#8C5338', '#D5BEA1', '#4A6B53', '#A64B2A'],
+        colors: ['#234034', '#8C5338', '#AEC7B7', '#4A6B53', '#A64B2A'],
         origin: { y: 0.6 }
       });
     }
@@ -1736,6 +1763,8 @@
       colorInput.value = goalObj.color || BROWN_PALETTE.espresso;
       selectedDays = new Set(goalObj.days || []);
       document.getElementById('goalRemindInput').checked = goalObj.remindBefore !== false;
+      document.getElementById('goalRemindTimeInput').value = goalObj.remindAt || '';
+      document.getElementById('goalBeforeTimeInput').value = goalObj.beforeAt || '18:00';
     } else {
       title.textContent = 'Add New Habit';
       idInput.value = '';
@@ -1746,6 +1775,8 @@
       colorInput.value = SWATCHES[0][0];
       selectedDays = new Set();
       document.getElementById('goalRemindInput').checked = true;
+      document.getElementById('goalRemindTimeInput').value = '';
+      document.getElementById('goalBeforeTimeInput').value = '18:00';
     }
     renderDayChips();
     renderSwatches();
@@ -1977,6 +2008,10 @@
       renderDayChips();
     });
 
+    document.getElementById('goalRemindClear').addEventListener('click', () => {
+      document.getElementById('goalRemindTimeInput').value = '';
+    });
+
     document.getElementById('colorSwatches').addEventListener('click', (e) => {
       const button = e.target.closest('[data-color]');
       if (!button) return;
@@ -2020,6 +2055,8 @@
       const color = document.getElementById('goalColorInput').value;
       const days = [...selectedDays].sort((a, b) => a - b);
       const remindBefore = document.getElementById('goalRemindInput').checked;
+      const remindAt = document.getElementById('goalRemindTimeInput').value;
+      const beforeAt = document.getElementById('goalBeforeTimeInput').value || '18:00';
 
       if (id) {
         const goal = trackerData.goals.find(g => g.id === id);
@@ -2031,6 +2068,8 @@
           goal.color = color;
           goal.days = days;
           goal.remindBefore = remindBefore;
+          goal.remindAt = remindAt;
+          goal.beforeAt = beforeAt;
         }
       } else {
         trackerData.goals.push({
@@ -2041,7 +2080,9 @@
           timeOfDay,
           color,
           days,
-          remindBefore
+          remindBefore,
+          remindAt,
+          beforeAt
         });
       }
 

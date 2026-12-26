@@ -40,16 +40,27 @@
         forest: { name: 'Forest', hue: 148, sat: 28, page: 48, accent: 38 },
         ocean:  { name: 'Ocean',  hue: 212, sat: 45, page: 210, accent: 24 },
         rose:   { name: 'Rose',   hue: 340, sat: 34, page: 20, accent: 345 },
-        coffee: { name: 'Coffee', hue: 26,  sat: 34, page: 40, accent: 26 }
+        coffee: { name: 'Coffee', hue: 26,  sat: 34, page: 40, accent: 26 },
+        lavender: { name: 'Lavender', hue: 262, sat: 36, page: 260, accent: 312 },
+        sunset: { name: 'Sunset', hue: 14,  sat: 62, page: 32, accent: 40 }
       };
       const FONTS = {
         elegant: { name: 'Elegant', body: "'Manrope', sans-serif", head: "'Fraunces', serif" },
         clash:   { name: 'Clash',   body: "'Lilita One', sans-serif", head: "'Lilita One', sans-serif" },
-        rounded: { name: 'Rounded', body: "'Nunito', sans-serif", head: "'Nunito', sans-serif" }
+        rounded: { name: 'Rounded', body: "'Nunito', sans-serif", head: "'Nunito', sans-serif" },
+        poppins: { name: 'Poppins', body: "'Poppins', sans-serif", head: "'Poppins', sans-serif" },
+        techno:  { name: 'Techno', body: "'Space Grotesk', sans-serif", head: "'Space Grotesk', sans-serif" },
+        hand:    { name: 'Handwritten', body: "'Patrick Hand', cursive", head: "'Patrick Hand', cursive" }
+      };
+      const SIZES = {
+        small:  { name: 'Small', zoom: 0.9 },
+        medium: { name: 'Medium', zoom: 1 },
+        large:  { name: 'Large', zoom: 1.07 },
+        xlarge: { name: 'X-Large', zoom: 1.15 }
       };
       const MODES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 
-      let look = { theme: 'forest', font: 'elegant', mode: 'auto' };
+      let look = { theme: 'forest', font: 'elegant', mode: 'auto', size: 'medium' };
       try { Object.assign(look, JSON.parse(localStorage.getItem(KEY))); } catch (e) {}
 
       // Auto: light from 6 AM, dark from 7 PM.
@@ -88,8 +99,10 @@
         set('--glow', channels(t.hue, t.sat, dark ? 14 : 91));
         set('--font-body', font.body);
         set('--font-head', font.head);
+        set('--zoom', (SIZES[look.size] || SIZES.medium).zoom);
 
         root.classList.toggle('dark', dark);
+        root.classList.toggle('big-text', look.size === 'large' || look.size === 'xlarge');
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.content = `rgb(${channels(t.hue, t.sat, dark ? 9 : 19).split(' ').join(',')})`;
         const bars = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SystemBars;
@@ -101,7 +114,7 @@
       function paintControls() {
         const icon = document.getElementById('modeIcon');
         if (icon) icon.className = 'fa-solid text-xs ' + { auto: 'fa-circle-half-stroke', light: 'fa-sun', dark: 'fa-moon' }[look.mode];
-        [['modeChoices', MODES, 'mode'], ['themeChoices', THEMES, 'theme'], ['fontChoices', FONTS, 'font']].forEach(([id, items, key]) => {
+        [['modeChoices', MODES, 'mode'], ['themeChoices', THEMES, 'theme'], ['fontChoices', FONTS, 'font'], ['sizeChoices', SIZES, 'size']].forEach(([id, items, key]) => {
           const box = document.getElementById(id);
           if (!box) return;
           box.innerHTML = Object.entries(items).map(([value, item]) => {
@@ -109,7 +122,7 @@
             const dot = key === 'theme' ? `<span class="inline-block w-3 h-3 rounded-full mr-1 align-middle" style="background:hsl(${item.hue},${item.sat + 10}%,38%)"></span>` : '';
             const face = key === 'font' ? ` style="font-family:${item.body}"` : '';
             return `<button type="button" data-key="${key}" data-value="${value}" aria-pressed="${look[key] === value}"${face}
-              class="flex-1 px-2 py-2 rounded-xl text-[11px] font-bold border touch-btn whitespace-nowrap ${look[key] === value
+              class="flex-1 px-1 py-2 rounded-xl text-[11px] font-bold border touch-btn whitespace-nowrap ${look[key] === value
                 ? 'bg-coffee-800 border-coffee-800 text-cream-50' : 'bg-cream-50 border-cream-300 text-coffee-800'}">${dot}${label}</button>`;
           }).join('');
         });
@@ -154,7 +167,7 @@
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,400&family=Lilita+One&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,400&family=Lilita+One&family=Poppins:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=Patrick+Hand&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
   
   <style>
     body {
@@ -184,6 +197,14 @@
     html.dark .text-rose-700 { color: #fda4af; }
     html.dark .bg-coffee-800 .text-amber-200,
     html.dark .bg-coffee-800 .text-amber-300 { color: #6b4200; }
+    /* Font size: scale the whole screen and keep pop-up sheets within its height */
+    body { zoom: var(--zoom, 1); }
+    body > canvas { zoom: calc(1 / var(--zoom, 1)); }
+    .min-h-screen { min-height: calc(100vh / var(--zoom, 1)) !important; }
+    .max-h-\[92vh\] { max-height: calc(92vh / var(--zoom, 1)) !important; }
+    .max-h-\[90vh\] { max-height: calc(90vh / var(--zoom, 1)) !important; }
+    /* Larger text: the year already shows in the week bar, so free up header space */
+    html.big-text #headerYearText, html.big-text header p { display: none; }
     .touch-btn {
       touch-action: manipulation;
     }
@@ -419,7 +440,10 @@
         🌤️ Afternoon
       </button>
       <button class="filter-tab px-3 py-1 rounded-xl text-[11px] font-semibold bg-white text-coffee-600 border border-cream-200 hover:bg-cream-100 touch-btn whitespace-nowrap transition-colors" data-filter="Evening">
-        🌙 Evening
+        🌆 Evening
+      </button>
+      <button class="filter-tab px-3 py-1 rounded-xl text-[11px] font-semibold bg-white text-coffee-600 border border-cream-200 hover:bg-cream-100 touch-btn whitespace-nowrap transition-colors" data-filter="Night">
+        🌙 Night
       </button>
     </div>
 
@@ -597,6 +621,14 @@
           </div>
         </div>
 
+        <!-- NOTES FOR THIS DAY -->
+        <div class="bg-white rounded-2xl p-3.5 border border-cream-300 shadow-2xs">
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900"><i class="fa-solid fa-note-sticky text-caramel-600"></i> Notes</h4>
+            <span class="text-[10px] font-bold text-coffee-500">Saved automatically</span>
+          </div>
+          <textarea id="dayNoteInput" rows="4" placeholder="Write anything about this day..." class="w-full text-xs px-3 py-2 rounded-xl border border-cream-300 bg-cream-50 focus:outline-none focus:ring-2 focus:ring-coffee-700 text-coffee-900 font-medium" style="user-select: text"></textarea>
+        </div>
       </div>
 
       <!-- Footer Done button -->
@@ -633,7 +665,7 @@
             <button type="button" class="template-chip text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-cream-300 hover:bg-cream-200 text-coffee-800 touch-btn" data-name="Morning Workout" data-cat="Health" data-time="Morning" data-target="5">🏃 Morning Workout</button>
             <button type="button" class="template-chip text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-cream-300 hover:bg-cream-200 text-coffee-800 touch-btn" data-name="Read 20 Mins" data-cat="Study" data-time="Evening" data-target="5">📖 Read 20 Mins</button>
             <button type="button" class="template-chip text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-cream-300 hover:bg-cream-200 text-coffee-800 touch-btn" data-name="Deep Coding Flow" data-cat="Work" data-time="Afternoon" data-target="5">💻 Deep Coding</button>
-            <button type="button" class="template-chip text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-cream-300 hover:bg-cream-200 text-coffee-800 touch-btn" data-name="Sleep Before 11 PM" data-cat="Habit" data-time="Evening" data-target="6">💤 Sleep by 11 PM</button>
+            <button type="button" class="template-chip text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-cream-300 hover:bg-cream-200 text-coffee-800 touch-btn" data-name="Sleep Before 11 PM" data-cat="Habit" data-time="Night" data-target="6">💤 Sleep by 11 PM</button>
             <button type="button" class="template-chip text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-cream-300 hover:bg-cream-200 text-coffee-800 touch-btn" data-name="Head Bath" data-cat="Personal" data-time="Morning" data-target="2" data-days="0,3">🚿 Head Bath (Mon, Thu)</button>
           </div>
         </div>
@@ -674,7 +706,8 @@
               <option value="Anytime">⚡ Anytime</option>
               <option value="Morning">☀️ Morning</option>
               <option value="Afternoon">🌤️ Afternoon</option>
-              <option value="Evening">🌙 Evening</option>
+              <option value="Evening">🌆 Evening</option>
+              <option value="Night">🌙 Night</option>
             </select>
           </div>
         </div>
@@ -738,7 +771,11 @@
           </div>
           <div>
             <p class="text-[11px] text-coffee-600 mb-1">Font</p>
-            <div id="fontChoices" class="flex gap-1.5"></div>
+            <div id="fontChoices" class="grid grid-cols-3 gap-1.5"></div>
+          </div>
+          <div>
+            <p class="text-[11px] text-coffee-600 mb-1">Font size</p>
+            <div id="sizeChoices" class="grid grid-cols-4 gap-1.5"></div>
           </div>
         </div>
 
@@ -824,7 +861,7 @@
       } catch (err) {}
     };
   </script>
-  <script src="app.js?v=20261226_v14"></script>
+  <script src="app.js?v=20261226_v15"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

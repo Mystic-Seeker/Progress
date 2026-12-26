@@ -1093,6 +1093,10 @@
     const targetDate = getDateForWeekDay(thisMon, activeDayIndex);
     const dateKey = getDayDateKey(targetDate);
 
+    const noteBox = document.getElementById('dayNoteInput');
+    noteBox.dataset.date = dateKey;
+    noteBox.value = (trackerData.dayNotes || {})[dateKey] || '';
+
     const dayFullNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -2056,6 +2060,15 @@
       renderSwatches();
     });
 
+    // Day notes auto-save
+    document.getElementById('dayNoteInput').addEventListener('input', (e) => {
+      if (!trackerData.dayNotes) trackerData.dayNotes = {};
+      const key = e.target.dataset.date;
+      if (e.target.value) trackerData.dayNotes[key] = e.target.value;
+      else delete trackerData.dayNotes[key];
+      saveData();
+    });
+
     // Weekly Note Auto-Save
     let noteTimeout = null;
     document.getElementById('weeklyNoteInput').addEventListener('input', (e) => {
@@ -2148,7 +2161,7 @@
     // Clear All
     document.getElementById('clearAllDataBtn').addEventListener('click', () => {
       if (confirm('Clear all tasks and history?')) {
-        trackerData = { soundEnabled: true, notificationsEnabled: false, goals: [], logs: {}, notes: {}, dayEvents: {} };
+        trackerData = { soundEnabled: true, notificationsEnabled: false, goals: [], logs: {}, notes: {}, dayNotes: {}, dayEvents: {} };
         saveData();
         renderAll();
         hideModal('settingsModal', 'settingsCard');

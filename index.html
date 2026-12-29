@@ -775,7 +775,7 @@
         </div>
         <button id="closeCollegeModal" class="text-coffee-600 text-xl p-1 touch-btn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <div class="flex gap-1.5 px-4 pt-3" role="tablist">
+      <div class="flex shrink-0 gap-1.5 px-4 py-3 border-b border-cream-200" role="tablist">
         <button type="button" role="tab" data-college-tab="tabTimetable">Timetable</button>
         <button type="button" role="tab" data-college-tab="tabAttendance">Attendance</button>
         <button type="button" role="tab" data-college-tab="tabExams">Exams</button>
@@ -800,6 +800,7 @@
               <label class="text-[10px] font-bold text-coffee-500">Ends<input type="time" id="classEnd" required class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
             </div>
             <input type="text" id="classRoom" maxlength="30" placeholder="Room (optional)" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900">
+            <label class="block text-[10px] font-bold text-coffee-500">Usually counts as<select id="classCount" class="w-full mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"><option value="1">1 attendance</option><option value="2">2 attendances</option><option value="3">3 attendances</option></select></label>
             <button type="submit" id="classSubmit" class="w-full py-2 rounded-xl text-xs font-bold bg-coffee-800 text-cream-50 touch-btn">+ Add class</button>
             <button type="button" id="classCancel" class="hidden w-full py-2 rounded-xl text-xs font-bold border border-cream-300 text-coffee-800 touch-btn">Cancel editing</button>
           </form>
@@ -812,22 +813,26 @@
         <div id="tabAttendance" class="space-y-3 hidden">
           <div id="attendanceSummary" class="space-y-3"></div>
           <form id="attForm" class="bg-white rounded-2xl p-3.5 border border-cream-200 space-y-2">
-            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900">Note a missed or cancelled class</h4>
+            <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900">Note a class</h4>
             <label class="block text-[10px] font-bold text-coffee-500">Date<input type="date" id="attDate" required class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
             <select id="attClass" aria-label="Class" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></select>
             <select id="attStatus" aria-label="What happened" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900">
               <option value="missed">I missed it</option>
               <option value="cancelled">Class was cancelled</option>
+              <option value="attended">I attended it</option>
             </select>
+            <label class="block text-[10px] font-bold text-coffee-500">On this day it counts as<select id="attCount" class="w-full mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"><option value="1">1 attendance</option><option value="2">2 attendances</option><option value="3">3 attendances</option></select></label>
             <button type="submit" class="w-full py-2 rounded-xl text-xs font-bold bg-coffee-800 text-cream-50 touch-btn">Save</button>
           </form>
           <form id="extraForm" class="bg-white rounded-2xl p-3.5 border border-cream-200 space-y-2">
             <h4 class="text-xs font-black uppercase tracking-wider text-coffee-900">Add an extra class</h4>
             <select id="extraSubject" aria-label="Subject" class="w-full text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></select>
+            <label class="block text-[10px] font-bold text-coffee-500">Date<input type="date" id="extraDate" required class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
             <div class="grid grid-cols-2 gap-2">
-              <label class="text-[10px] font-bold text-coffee-500">Date<input type="date" id="extraDate" required class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
               <label class="text-[10px] font-bold text-coffee-500">Starts<input type="time" id="extraStart" required class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
+              <label class="text-[10px] font-bold text-coffee-500">Ends<input type="time" id="extraEnd" required class="w-full min-w-0 mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"></label>
             </div>
+            <label class="block text-[10px] font-bold text-coffee-500">Counts as<select id="extraCount" class="w-full mt-0.5 text-xs font-bold px-3 py-2 rounded-xl border border-cream-300 bg-white text-coffee-900"><option value="1">1 attendance</option><option value="2">2 attendances</option><option value="3">3 attendances</option></select></label>
             <button type="submit" class="w-full py-2 rounded-xl text-xs font-bold bg-coffee-800 text-cream-50 touch-btn">+ Add extra class</button>
           </form>
         </div>
@@ -1010,7 +1015,7 @@
       } catch (err) {}
     };
   </script>
-  <script src="app.js?v=20261229_v21"></script>
+  <script src="app.js?v=20261229_v22"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

@@ -775,13 +775,13 @@
   // One-off extra classes, shaped like timetable classes so they show everywhere.
   function extrasOn(date) {
     return ((trackerData.attendance || {}).extras || []).filter(x => x.date === date).map(x => {
-      let end = '';
-      if (x.start) {
+      let end = x.end || '';
+      if (!end && x.start) {
         const [h, m] = x.start.split(':').map(Number);
         const minutes = Math.min(h * 60 + m + 55, 1439);
         end = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
       }
-      return { id: x.id, name: x.name, start: x.start || '', end, room: x.room || '', extra: true, missed: x.status === 'missed' };
+      return { id: x.id, name: x.name, start: x.start || '', end, room: x.room || '', count: x.count || 1, extra: true, missed: x.status === 'missed' };
     });
   }
 
@@ -807,7 +807,7 @@
       <span class="w-1.5 self-stretch rounded-full shrink-0" style="background-color:${classColour(c.name)}"></span>
       <div class="min-w-0 flex-1">
         <p class="text-xs font-extrabold text-coffee-900 break-words">${escapeText(c.name)}</p>
-        <p class="text-[10px] font-bold text-coffee-500">${c.start ? `${formatTimeDisplay(c.start)} - ${formatTimeDisplay(c.end)}` : ''}${c.room ? ' · ' + escapeText(c.room) : ''}${c.extra ? `${c.start ? ' · ' : ''}Extra class` : ''}</p>
+        <p class="text-[10px] font-bold text-coffee-500">${c.start ? `${formatTimeDisplay(c.start)} - ${formatTimeDisplay(c.end)}` : ''}${c.room ? ' · ' + escapeText(c.room) : ''}${c.extra ? `${c.start ? ' · ' : ''}Extra class` : ''}${editable === true && c.count > 1 ? ` · Counts as ${c.count}` : ''}</p>
       </div>
       ${editable === true ? `
       <button type="button" data-edit-class="${c.id}" class="p-2 text-coffee-500 touch-btn" aria-label="Edit class"><i class="fa-solid fa-pen text-xs"></i></button>
@@ -1083,6 +1083,7 @@
     saveData();
     renderWeek();
     renderCollegeCard();
+    renderAttendanceTab();
   }
 
   function setUpClasses() {
@@ -1095,7 +1096,8 @@
         day: Number(field('classDay').value),
         start: field('classStart').value,
         end: field('classEnd').value,
-        room: field('classRoom').value.trim()
+        room: field('classRoom').value.trim(),
+        count: Number(field('classCount').value)
       };
       if (!item.name || !item.start || !item.end) return;
       if (item.end <= item.start) {
@@ -1121,6 +1123,7 @@
         field('classStart').value = c.start;
         field('classEnd').value = c.end;
         field('classRoom').value = c.room || '';
+        field('classCount').value = c.count || 1;
         field('classSubmit').textContent = 'Save class';
         field('classCancel').classList.remove('hidden');
         field('addClassForm').scrollIntoView({ block: 'center' });
@@ -1270,6 +1273,18 @@
   // records  { "date|class|start": "missed" | "cancelled" }   extras  [{ id, date, name, status }]
   const attendance = () => ({ records: {}, extras: [], ...(trackerData.attendance || {}) });
   const sessionKey = (date, c) => `${date}|${c.name}|${c.start}`;
+  // How many attendances a class is worth on a date
+  const countOf = (date, c) => (attendance().counts || {})[sessionKey(date, c)] || c.count || 1;
+
+  function setCount(date, c, value) {
+    const data = attendance();
+    const counts = { ...data.counts };
+    if (value === (c.count || 1)) delete counts[sessionKey(date, c)];
+    else counts[sessionKey(date, c)] = value;
+    trackerData.attendance = { ...data, counts };
+    saveData();
+    renderCollegeCard();
+  }
 
   const markOf = (records, date, c) => records[sessionKey(date, c)] || (c.missed ? 'missed' : '');
 
@@ -1287,12 +1302,13 @@
         const s = get(c.name);
         const mark = markOf(records, date, c);
         const over = c.end ? new Date(`${date}T${c.end}:00`) <= now : date <= today;
-        const entry = { date, c, mark, over };
+        const n = countOf(date, c);
+        const entry = { date, c, mark, over, n };
         if (c.extra) s.extraList.push(entry);
         if (mark === 'cancelled') { s.cancelledList.push(entry); return; }
-        s.total++;
-        if (mark === 'missed' || over) s.held++;
-        if (mark === 'missed') { s.missed++; s.missedList.push(entry); }
+        s.total += n;
+        if (mark === 'missed' || over) s.held += n;
+        if (mark === 'missed') { s.missed += n; s.missedList.push(entry); }
       });
     }
 
@@ -1324,9 +1340,11 @@
       <button type="button" data-mark="${value}" data-class="${c.id}" data-date="${date}" aria-pressed="${mark === value}"
         class="px-2.5 py-1 rounded-lg text-[10px] font-bold border touch-btn ${mark === value ? '' : 'border-cream-300 bg-cream-50 text-coffee-700'}"
         style="${mark === value ? onStyle : ''}">${label}</button>`;
-    return `<div class="flex gap-1.5 pl-4 pb-1.5">
+    return `<div class="flex flex-wrap gap-1.5 pl-4 pb-1.5">
       ${button('missed', 'I missed it', 'background:#B4536A;border-color:#B4536A;color:#fff')}
       ${button('cancelled', 'Class cancelled', 'background:#4B5563;border-color:#4B5563;color:#fff')}
+      ${mark === 'cancelled' ? '' : `<button type="button" data-cycle="${c.id}" data-date="${date}" title="Tap to change"
+        class="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-cream-300 bg-cream-50 text-coffee-700 touch-btn">Counts as ${countOf(date, c)} <i class="fa-solid fa-rotate text-[8px]"></i></button>`}
     </div>`;
   }
 
@@ -1337,7 +1355,7 @@
     const row = (entry, note, button) => `
       <div class="flex items-center gap-2 py-1 border-b border-cream-200 last:border-0">
         <p class="min-w-0 flex-1 text-[11px] font-bold text-coffee-900">${niceDate(entry.date)}${entry.c.start ? ' · ' + formatTimeDisplay(entry.c.start) : ''}
-          <span class="text-coffee-500">${note}</span></p>
+          <span class="text-coffee-500">${note}${entry.n > 1 ? ` · counts as ${entry.n}` : ''}</span></p>
         ${button}
       </div>`;
     const remove = (attribute, value, label) => `<button type="button" ${attribute}="${escapeText(value)}" class="p-2 text-coffee-400 touch-btn" aria-label="${label}"><i class="fa-solid fa-trash-can text-xs"></i></button>`;
@@ -1361,8 +1379,8 @@
       const open = s.name === openSubject;
       const gone = '80% is no longer reachable with the classes planned. Talk to your faculty.';
       const advice = s.canMiss < 0 ? gone
-        : low ? `Attend the next ${s.needed} class${s.needed === 1 ? '' : 'es'} to get back to 80%.`
-        : s.canMiss > 0 ? `You can miss ${s.canMiss} more this semester.` : 'Do not miss any more classes this semester.';
+        : low ? `Attend the next ${s.needed} attendance${s.needed === 1 ? '' : 's'} to get back to 80%.`
+        : s.canMiss > 0 ? `You can miss ${s.canMiss} more attendance${s.canMiss === 1 ? '' : 's'} this semester.` : 'Do not miss any more classes this semester.';
       const colour = low || s.canMiss < 0 ? '#E5484D' : s.canMiss <= 2 ? '#D48A1C' : '#1F9D5B';
       return `<div class="bg-white rounded-2xl p-3.5 border border-cream-200">
         <button type="button" data-subject="${escapeText(s.name)}" aria-expanded="${open}" class="w-full text-left touch-btn">
@@ -1390,6 +1408,13 @@
     document.getElementById('attClass').innerHTML = sessions.map(c =>
       `<option value="${c.id}">${escapeText(c.name)}${c.start ? ' · ' + formatTimeDisplay(c.start) : ''}${c.extra ? ' (extra)' : ''}</option>`
     ).join('') || '<option value="">No classes on this date</option>';
+    showSessionCount();
+  }
+
+  function showSessionCount() {
+    const date = document.getElementById('attDate').value;
+    const c = date && collegeDay(date).classes.find(x => x.id === document.getElementById('attClass').value);
+    document.getElementById('attCount').value = c ? countOf(date, c) : 1;
   }
 
   function renderAttendanceTab() {
@@ -1418,6 +1443,15 @@
   function setUpAttendance() {
     const field = id => document.getElementById(id);
     field('attDate').addEventListener('change', fillSessionChoices);
+    field('attClass').addEventListener('change', showSessionCount);
+
+    // Suggest an end time 55 minutes after the start; it can be changed.
+    field('extraStart').addEventListener('change', () => {
+      const [hour, minute] = field('extraStart').value.split(':').map(Number);
+      if (Number.isNaN(hour)) return;
+      const total = Math.min(hour * 60 + minute + 55, 1439);
+      field('extraEnd').value = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    });
 
     field('attForm').addEventListener('submit', e => {
       e.preventDefault();
@@ -1429,7 +1463,9 @@
       const c = collegeDay(date).classes.find(x => x.id === field('attClass').value);
       if (!c) return;
       openSubject = c.name;
-      setMark(date, c, field('attStatus').value);
+      const status = field('attStatus').value;
+      if (status !== 'cancelled') setCount(date, c, Number(field('attCount').value));
+      setMark(date, c, status === 'attended' ? (c.missed ? 'attended' : '') : status);
       renderAttendance();
     });
 
@@ -1438,7 +1474,13 @@
       const name = field('extraSubject').value;
       const date = field('extraDate').value;
       const start = field('extraStart').value;
-      if (!name || !date || !start) return;
+      const end = field('extraEnd').value;
+      const count = Number(field('extraCount').value);
+      if (!name || !date || !start || !end) return;
+      if (end <= start) {
+        alert('The end time must be after the start time.');
+        return;
+      }
       if (date < CLASSWORK[0] || date > CLASSWORK[1]) {
         alert('Pick a date within this semester.');
         return;
@@ -1452,7 +1494,7 @@
       e.target.reset();
       field('extraSubject').value = name;
       field('extraDate').value = getDayDateKey(new Date());
-      saveAttendance({ ...data, extras: [...data.extras, { id: 'extra_' + Date.now(), date, name, start }] });
+      saveAttendance({ ...data, extras: [...data.extras, { id: 'extra_' + Date.now(), date, name, start, end, count }] });
       alert(`Extra class added for ${niceDate(date)}.`);
     });
 
@@ -1475,12 +1517,22 @@
       } else if (removeExtra && confirm('Delete this extra class?')) {
         const extra = data.extras.find(x => x.id === removeExtra.dataset.removeExtra);
         const records = { ...data.records };
+        const counts = { ...data.counts };
         delete records[`${extra.date}|${extra.name}|${extra.start || ''}`];
-        saveAttendance({ records, extras: data.extras.filter(x => x !== extra) });
+        delete counts[`${extra.date}|${extra.name}|${extra.start || ''}`];
+        saveAttendance({ counts, records, extras: data.extras.filter(x => x !== extra) });
       }
     });
 
     field('dayClassList').addEventListener('click', e => {
+      const cycle = e.target.closest('[data-cycle]');
+      if (cycle) {
+        const day = cycle.dataset.date;
+        const session = collegeDay(day).classes.find(x => x.id === cycle.dataset.cycle);
+        setCount(day, session, (countOf(day, session) % 3) + 1);
+        renderDayClasses(day);
+        return;
+      }
       const button = e.target.closest('[data-mark]');
       if (!button) return;
       const { date, mark } = button.dataset;

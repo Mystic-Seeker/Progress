@@ -820,6 +820,10 @@
       ? `${ongoing ? 'Now' : when + ' ' + formatTimeDisplay(next.start)} · ${next.name}`
       : 'No classes coming up';
 
+    const counted = attendanceStats().filter(s => s.held);
+    document.getElementById('collegeAttendance').innerHTML = counted.map(s => `
+      <span class="inline-block mr-2 text-[10px] font-extrabold" style="color:${s.percent < 80 ? '#E5484D' : '#1F9D5B'}">${escapeText(s.name.split(' ').map(w => w[0]).join(''))} ${s.percent}%</span>`).join('');
+
     document.getElementById('collegeExamLines').innerHTML = activeExams().map(item => `
       <span class="flex justify-between gap-2 text-[10px] font-bold text-coffee-600 mt-0.5">
         <span class="min-w-0 break-words">${item.icon} ${escapeText(item.label)}${item.time ? ' · ' + formatTimeDisplay(item.time) : ''}</span>
@@ -833,13 +837,14 @@
       .map(i => `🎯 ${escapeText(examLabel(i))}${i.time ? ' at ' + formatTimeDisplay(i.time) : ''}`);
     document.getElementById('dayCollegeNotes').innerHTML = [...mine, ...day.notes].map(n => `<p class="text-[11px] font-bold text-coffee-800 mb-1">${n}</p>`).join('');
     document.getElementById('dayClassList').innerHTML = day.classes.length
-      ? day.classes.map(c => classRow(c)).join('')
+      ? day.classes.map(c => classRow(c) + attendanceButtons(dateKey, c)).join('')
       : '<p class="text-xs text-coffee-400 italic py-1">No classes.</p>';
   }
 
   function renderCollegeSheet() {
     const today = getDayDateKey(new Date());
     renderWeek();
+    renderAttendanceTab();
     renderOfficialTimetable();
     const nowKey = getDayDateKey(new Date());
     calPicked = nowKey >= '2026-12-01' && nowKey <= '2027-07-31' ? nowKey : '2026-12-18';
@@ -1119,7 +1124,7 @@
       tabs.forEach(t => {
         const on = t === tab;
         t.setAttribute('aria-selected', on);
-        t.className = `flex-1 py-2 rounded-xl text-xs font-bold border touch-btn ${on ? 'bg-coffee-800 border-coffee-800 text-cream-50' : 'bg-white border-cream-300 text-coffee-800'}`;
+        t.className = `flex-1 min-w-0 px-0.5 py-2 rounded-xl text-[11px] font-bold border touch-btn ${on ? 'bg-coffee-800 border-coffee-800 text-cream-50' : 'bg-white border-cream-300 text-coffee-800'}`;
         document.getElementById(t.dataset.collegeTab).classList.toggle('hidden', !on);
       });
       document.getElementById('collegeScroll').scrollTop = 0;
@@ -1246,7 +1251,189 @@
     });
   }
 
+  // --- Attendance (80% minimum) ---
+  // Classes held are counted from the timetable and academic calendar, so only exceptions are saved:
+  // records  { "date|class|start": "missed" | "cancelled" }   extras  [{ id, date, name, status }]
+  const attendance = () => ({ records: {}, extras: [], ...(trackerData.attendance || {}) });
+  const sessionKey = (date, c) => `${date}|${c.name}|${c.start}`;
+
+  function attendanceStats() {
+    const { records, extras } = attendance();
+    const now = new Date();
+    const stats = {};
+    const get = name => stats[name] || (stats[name] = { name, held: 0, missed: 0, total: 0 });
+    myClasses().forEach(c => get(c.name));
+
+    for (let day = dateFromKey(CLASSWORK[0]); getDayDateKey(day) <= CLASSWORK[1]; day.setDate(day.getDate() + 1)) {
+      const date = getDayDateKey(day);
+      collegeDay(date).classes.forEach(c => {
+        const mark = records[sessionKey(date, c)];
+        if (mark === 'cancelled') return;
+        const s = get(c.name);
+        s.total++;
+        if (mark === 'missed' || new Date(`${date}T${c.end}:00`) <= now) s.held++;
+        if (mark === 'missed') s.missed++;
+      });
+    }
+    extras.forEach(x => {
+      const s = get(x.name);
+      s.total++;
+      s.held++;
+      if (x.status === 'missed') s.missed++;
+    });
+
+    return Object.values(stats).map(s => {
+      const attended = s.held - s.missed;
+      const percent = s.held ? Math.floor((attended / s.held) * 1000) / 10 : 100;
+      // 80% means at most 1 class in 5 can be missed.
+      const canMiss = Math.floor(s.total / 5) - s.missed;
+      const needed = Math.max(0, 5 * s.missed - s.held);
+      return { ...s, attended, percent, canMiss, needed };
+    });
+  }
+
+  function setMark(date, c, mark) {
+    const data = attendance();
+    const records = { ...data.records };
+    if (mark) records[sessionKey(date, c)] = mark;
+    else delete records[sessionKey(date, c)];
+    trackerData.attendance = { ...data, records };
+    saveData();
+    renderCollegeCard();
+  }
+
+  // Missed / Cancelled buttons under a class in Day View
+  function attendanceButtons(date, c) {
+    if (date < CLASSWORK[0] || date > getDayDateKey(new Date())) return '';
+    const mark = attendance().records[sessionKey(date, c)] || '';
+    const button = (value, label, onStyle) => `
+      <button type="button" data-mark="${value}" data-class="${c.id}" data-date="${date}" aria-pressed="${mark === value}"
+        class="px-2.5 py-1 rounded-lg text-[10px] font-bold border touch-btn ${mark === value ? '' : 'border-cream-300 bg-cream-50 text-coffee-700'}"
+        style="${mark === value ? onStyle : ''}">${label}</button>`;
+    return `<div class="flex gap-1.5 pl-4 pb-1.5">
+      ${button('missed', 'I missed it', 'background:#B4536A;border-color:#B4536A;color:#fff')}
+      ${button('cancelled', 'Class cancelled', 'background:#4B5563;border-color:#4B5563;color:#fff')}
+    </div>`;
+  }
+
+  function renderAttendance() {
+    const stats = attendanceStats();
+    document.getElementById('attendanceSummary').innerHTML = stats.map(s => {
+      const low = s.percent < 80;
+      const advice = low
+        ? (s.canMiss >= 0 ? `Attend the next ${s.needed} class${s.needed === 1 ? '' : 'es'} to get back to 80%.` : '80% is no longer reachable by 30 March. Talk to your faculty.')
+        : s.canMiss > 0 ? `You can miss ${s.canMiss} more this semester.`
+        : s.canMiss === 0 ? 'Do not miss any more classes this semester.' : '80% is no longer reachable by 30 March. Talk to your faculty.';
+      const colour = low || s.canMiss < 0 ? '#E5484D' : s.canMiss <= 2 ? '#D48A1C' : '#1F9D5B';
+      return `<div class="bg-white rounded-2xl p-3.5 border border-cream-200">
+        <div class="flex items-start justify-between gap-2">
+          <p class="text-xs font-extrabold text-coffee-900 break-words min-w-0">${escapeText(s.name)}</p>
+          <p class="text-lg font-black shrink-0" style="color:${colour}">${s.percent}%</p>
+        </div>
+        <div class="relative h-2 rounded-full bg-cream-200 my-1.5">
+          <div class="h-2 rounded-full" style="width:${s.percent}%;background:${colour}"></div>
+          <div class="absolute bg-coffee-900" style="left:80%;top:-2px;width:2px;height:12px" title="80%"></div>
+        </div>
+        <p class="text-[10px] font-bold text-coffee-500">Attended ${s.attended} of ${s.held} · Missed ${s.missed} · About ${s.total} this semester</p>
+        <p class="text-[11px] font-extrabold mt-1" style="color:${colour}">${advice}</p>
+      </div>`;
+    }).join('') || '<p class="text-xs text-coffee-400 italic">Add your classes in the Timetable tab first.</p>';
+
+    const { records, extras } = attendance();
+    const entries = [
+      ...Object.entries(records).map(([key, status]) => {
+        const [date, name, start] = key.split('|');
+        return { key, date, name, start, status };
+      }),
+      ...extras.map(x => ({ ...x, extra: x.id }))
+    ].sort((a, b) => b.date.localeCompare(a.date));
+    const LABEL = { missed: 'Missed', cancelled: 'Cancelled', attended: 'Extra class, attended' };
+    document.getElementById('attendanceLog').innerHTML = entries.map(e => `
+      <div class="flex items-center gap-2 py-1.5 border-b border-cream-200 last:border-0">
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-bold text-coffee-900 break-words">${escapeText(e.name)}</p>
+          <p class="text-[10px] font-bold text-coffee-500">${niceDate(e.date)}${e.start ? ' · ' + formatTimeDisplay(e.start) : ''} · ${e.extra && e.status === 'missed' ? 'Extra class, missed' : LABEL[e.status]}</p>
+        </div>
+        <button type="button" data-undo="${escapeText(e.extra || e.key)}" class="p-2 text-coffee-400 touch-btn" aria-label="Remove"><i class="fa-solid fa-trash-can text-xs"></i></button>
+      </div>`).join('') || '<p class="text-xs text-coffee-400 italic py-1">Nothing missed so far.</p>';
+  }
+
+  // The class list in the form depends on the date chosen.
+  function fillSessionChoices() {
+    const date = document.getElementById('attDate').value;
+    const sessions = date && date >= CLASSWORK[0] && date <= CLASSWORK[1] ? collegeDay(date).classes : [];
+    const names = [...new Set(myClasses().map(c => c.name))];
+    document.getElementById('attClass').innerHTML = [
+      ...sessions.map(c => `<option value="s:${c.id}">${escapeText(c.name)} · ${formatTimeDisplay(c.start)}</option>`),
+      ...names.map(n => `<option value="x:${escapeText(n)}">Extra class: ${escapeText(n)}</option>`)
+    ].join('');
+    syncStatusChoices();
+  }
+
+  function syncStatusChoices() {
+    const extra = document.getElementById('attClass').value.startsWith('x:');
+    const select = document.getElementById('attStatus');
+    select.innerHTML = '<option value="missed">I missed it</option>' +
+      (extra ? '<option value="attended">I attended it</option>' : '<option value="cancelled">Class was cancelled</option>');
+  }
+
+  function renderAttendanceTab() {
+    const field = document.getElementById('attDate');
+    field.min = CLASSWORK[0];
+    field.max = getDayDateKey(new Date());
+    if (!field.value) field.value = field.max;
+    fillSessionChoices();
+    renderAttendance();
+  }
+
+  function setUpAttendance() {
+    const field = id => document.getElementById(id);
+    field('attDate').addEventListener('change', fillSessionChoices);
+    field('attClass').addEventListener('change', syncStatusChoices);
+    field('attForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const date = field('attDate').value;
+      const choice = field('attClass').value;
+      const status = field('attStatus').value;
+      if (!date || !choice) return;
+      if (date < CLASSWORK[0] || date > getDayDateKey(new Date())) {
+        alert('Pick a date between the start of classwork and today.');
+        return;
+      }
+      if (choice.startsWith('s:')) {
+        const c = collegeDay(date).classes.find(x => x.id === choice.slice(2));
+        setMark(date, c, status);
+      } else {
+        const data = attendance();
+        trackerData.attendance = { ...data, extras: [...data.extras, { id: 'extra_' + Date.now(), date, name: choice.slice(2), status }] };
+        saveData();
+        renderCollegeCard();
+      }
+      renderAttendance();
+    });
+    field('attendanceLog').addEventListener('click', e => {
+      const button = e.target.closest('[data-undo]');
+      if (!button || !confirm('Remove this entry?')) return;
+      const data = attendance();
+      const records = { ...data.records };
+      delete records[button.dataset.undo];
+      trackerData.attendance = { records, extras: data.extras.filter(x => x.id !== button.dataset.undo) };
+      saveData();
+      renderCollegeCard();
+      renderAttendance();
+    });
+    field('dayClassList').addEventListener('click', e => {
+      const button = e.target.closest('[data-mark]');
+      if (!button) return;
+      const { date, mark } = button.dataset;
+      const c = collegeDay(date).classes.find(x => x.id === button.dataset.class);
+      setMark(date, c, attendance().records[sessionKey(date, c)] === mark ? '' : mark);
+      renderDayClasses(date);
+    });
+  }
+
   function setUpCollege() {
+    setUpAttendance();
     setUpCalendar();
     setUpClasses();
     setUpCollegeTabs();

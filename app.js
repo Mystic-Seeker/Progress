@@ -772,6 +772,19 @@
   const niceDate = key => dateFromKey(key).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
   const daysBetween = (from, to) => Math.round((dateFromKey(to) - dateFromKey(from)) / 86400000);
 
+  // One-off extra classes, shaped like timetable classes so they show everywhere.
+  function extrasOn(date) {
+    return ((trackerData.attendance || {}).extras || []).filter(x => x.date === date).map(x => {
+      let end = '';
+      if (x.start) {
+        const [h, m] = x.start.split(':').map(Number);
+        const minutes = Math.min(h * 60 + m + 55, 1439);
+        end = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+      }
+      return { id: x.id, name: x.name, start: x.start || '', end, room: x.room || '', extra: true, missed: x.status === 'missed' };
+    });
+  }
+
   // Everything the college has planned for one date.
   function collegeDay(key) {
     const weekday = dateFromKey(key).getDay();
@@ -780,11 +793,12 @@
     const holiday = HOLIDAYS[key];
     const follows = FOLLOWS[key];
     const inTerm = key >= CLASSWORK[0] && key <= CLASSWORK[1];
-    const classes = inTerm && !holiday && !stop ? classesOn(follows || weekday) : [];
+    const regular = inTerm && !holiday && !stop ? classesOn(follows || weekday) : [];
+    const classes = [...regular, ...extrasOn(key)].sort((a, b) => a.start.localeCompare(b.start));
     const notes = [];
     if (holiday) notes.push(`${KIND_ICON.holiday} Holiday: ${holiday}`);
     events.forEach(e => notes.push(`${KIND_ICON[e[3]]} ${e[2]}`));
-    if (follows && classes.length) notes.push(`${KIND_ICON.saturday} Follows ${WEEKDAYS[follows]}'s timetable`);
+    if (follows && regular.length) notes.push(`${KIND_ICON.saturday} Follows ${WEEKDAYS[follows]}'s timetable`);
     return { classes, notes, holiday, follows };
   }
 
@@ -793,7 +807,7 @@
       <span class="w-1.5 self-stretch rounded-full shrink-0" style="background-color:${classColour(c.name)}"></span>
       <div class="min-w-0 flex-1">
         <p class="text-xs font-extrabold text-coffee-900 break-words">${escapeText(c.name)}</p>
-        <p class="text-[10px] font-bold text-coffee-500">${formatTimeDisplay(c.start)} - ${formatTimeDisplay(c.end)}${c.room ? ' · ' + escapeText(c.room) : ''}</p>
+        <p class="text-[10px] font-bold text-coffee-500">${c.start ? `${formatTimeDisplay(c.start)} - ${formatTimeDisplay(c.end)}` : ''}${c.room ? ' · ' + escapeText(c.room) : ''}${c.extra ? `${c.start ? ' · ' : ''}Extra class` : ''}</p>
       </div>
       ${editable === true ? `
       <button type="button" data-edit-class="${c.id}" class="p-2 text-coffee-500 touch-btn" aria-label="Edit class"><i class="fa-solid fa-pen text-xs"></i></button>
@@ -884,7 +898,7 @@
       if (prefs.classAlerts !== false && ahead < 14) {
         collegeDay(key).classes.forEach(c => {
           const at = new Date(new Date(`${key}T${c.start}:00`).getTime() - 10 * 60 * 1000);
-          if (at.getTime() <= now) return;
+          if (!(at.getTime() > now)) return;
           list.push({
             id: notificationId(`class:${key}:${c.id}`),
             title: `${c.name} in 10 minutes`,
@@ -1257,30 +1271,30 @@
   const attendance = () => ({ records: {}, extras: [], ...(trackerData.attendance || {}) });
   const sessionKey = (date, c) => `${date}|${c.name}|${c.start}`;
 
+  const markOf = (records, date, c) => records[sessionKey(date, c)] || (c.missed ? 'missed' : '');
+
   function attendanceStats() {
-    const { records, extras } = attendance();
+    const { records } = attendance();
     const now = new Date();
+    const today = getDayDateKey(now);
     const stats = {};
-    const get = name => stats[name] || (stats[name] = { name, held: 0, missed: 0, total: 0 });
+    const get = name => stats[name] || (stats[name] = { name, held: 0, missed: 0, total: 0, missedList: [], cancelledList: [], extraList: [] });
     myClasses().forEach(c => get(c.name));
 
     for (let day = dateFromKey(CLASSWORK[0]); getDayDateKey(day) <= CLASSWORK[1]; day.setDate(day.getDate() + 1)) {
       const date = getDayDateKey(day);
       collegeDay(date).classes.forEach(c => {
-        const mark = records[sessionKey(date, c)];
-        if (mark === 'cancelled') return;
         const s = get(c.name);
+        const mark = markOf(records, date, c);
+        const over = c.end ? new Date(`${date}T${c.end}:00`) <= now : date <= today;
+        const entry = { date, c, mark, over };
+        if (c.extra) s.extraList.push(entry);
+        if (mark === 'cancelled') { s.cancelledList.push(entry); return; }
         s.total++;
-        if (mark === 'missed' || new Date(`${date}T${c.end}:00`) <= now) s.held++;
-        if (mark === 'missed') s.missed++;
+        if (mark === 'missed' || over) s.held++;
+        if (mark === 'missed') { s.missed++; s.missedList.push(entry); }
       });
     }
-    extras.forEach(x => {
-      const s = get(x.name);
-      s.total++;
-      s.held++;
-      if (x.status === 'missed') s.missed++;
-    });
 
     return Object.values(stats).map(s => {
       const attended = s.held - s.missed;
@@ -1316,65 +1330,66 @@
     </div>`;
   }
 
+  let openSubject = '';
+
+  // The dates behind one subject's numbers
+  function subjectDetails(s) {
+    const row = (entry, note, button) => `
+      <div class="flex items-center gap-2 py-1 border-b border-cream-200 last:border-0">
+        <p class="min-w-0 flex-1 text-[11px] font-bold text-coffee-900">${niceDate(entry.date)}${entry.c.start ? ' · ' + formatTimeDisplay(entry.c.start) : ''}
+          <span class="text-coffee-500">${note}</span></p>
+        ${button}
+      </div>`;
+    const remove = (attribute, value, label) => `<button type="button" ${attribute}="${escapeText(value)}" class="p-2 text-coffee-400 touch-btn" aria-label="${label}"><i class="fa-solid fa-trash-can text-xs"></i></button>`;
+    const section = (title, rows, empty) => !rows.length && !empty ? '' : `
+      <p class="text-[10px] font-extrabold uppercase tracking-wider text-caramel-600 mt-2">${title} (${rows.length})</p>
+      ${rows.join('') || `<p class="text-[11px] text-coffee-400 italic py-1">${empty}</p>`}`;
+    const newest = list => [...list].sort((a, b) => b.date.localeCompare(a.date));
+
+    return section('Missed on', newest(s.missedList).map(e => row(e, e.c.extra ? '· Extra class' : '',
+        e.c.missed ? '' : remove('data-undo', sessionKey(e.date, e.c), 'I attended this'))), 'You have not missed any.') +
+      section('Extra classes', newest(s.extraList).map(e => row(e,
+        '· ' + (e.mark === 'cancelled' ? 'Cancelled' : e.mark === 'missed' ? 'Missed' : e.over ? 'Attended' : 'Coming up'),
+        remove('data-remove-extra', e.c.id, 'Delete extra class'))), '') +
+      section('Cancelled', newest(s.cancelledList).map(e => row(e, '', remove('data-undo', sessionKey(e.date, e.c), 'Not cancelled'))), '') +
+      `<button type="button" data-add-extra="${escapeText(s.name)}" class="w-full mt-2 py-2 rounded-xl text-[11px] font-bold border border-cream-300 bg-cream-50 text-coffee-800 touch-btn">+ Add extra class</button>`;
+  }
+
   function renderAttendance() {
-    const stats = attendanceStats();
-    document.getElementById('attendanceSummary').innerHTML = stats.map(s => {
+    document.getElementById('attendanceSummary').innerHTML = attendanceStats().map(s => {
       const low = s.percent < 80;
-      const advice = low
-        ? (s.canMiss >= 0 ? `Attend the next ${s.needed} class${s.needed === 1 ? '' : 'es'} to get back to 80%.` : '80% is no longer reachable by 30 March. Talk to your faculty.')
-        : s.canMiss > 0 ? `You can miss ${s.canMiss} more this semester.`
-        : s.canMiss === 0 ? 'Do not miss any more classes this semester.' : '80% is no longer reachable by 30 March. Talk to your faculty.';
+      const open = s.name === openSubject;
+      const gone = '80% is no longer reachable with the classes planned. Talk to your faculty.';
+      const advice = s.canMiss < 0 ? gone
+        : low ? `Attend the next ${s.needed} class${s.needed === 1 ? '' : 'es'} to get back to 80%.`
+        : s.canMiss > 0 ? `You can miss ${s.canMiss} more this semester.` : 'Do not miss any more classes this semester.';
       const colour = low || s.canMiss < 0 ? '#E5484D' : s.canMiss <= 2 ? '#D48A1C' : '#1F9D5B';
       return `<div class="bg-white rounded-2xl p-3.5 border border-cream-200">
-        <div class="flex items-start justify-between gap-2">
-          <p class="text-xs font-extrabold text-coffee-900 break-words min-w-0">${escapeText(s.name)}</p>
-          <p class="text-lg font-black shrink-0" style="color:${colour}">${s.percent}%</p>
-        </div>
-        <div class="relative h-2 rounded-full bg-cream-200 my-1.5">
-          <div class="h-2 rounded-full" style="width:${s.percent}%;background:${colour}"></div>
-          <div class="absolute bg-coffee-900" style="left:80%;top:-2px;width:2px;height:12px" title="80%"></div>
-        </div>
-        <p class="text-[10px] font-bold text-coffee-500">Attended ${s.attended} of ${s.held} · Missed ${s.missed} · About ${s.total} this semester</p>
-        <p class="text-[11px] font-extrabold mt-1" style="color:${colour}">${advice}</p>
+        <button type="button" data-subject="${escapeText(s.name)}" aria-expanded="${open}" class="w-full text-left touch-btn">
+          <span class="flex items-start justify-between gap-2">
+            <span class="text-xs font-extrabold text-coffee-900 break-words min-w-0">${escapeText(s.name)}</span>
+            <span class="text-lg font-black shrink-0" style="color:${colour}">${s.percent}%</span>
+          </span>
+          <span class="block relative h-2 rounded-full bg-cream-200 my-1.5">
+            <span class="block h-2 rounded-full" style="width:${s.percent}%;background:${colour}"></span>
+            <span class="absolute bg-coffee-900" style="left:80%;top:-2px;width:2px;height:12px"></span>
+          </span>
+          <span class="block text-[10px] font-bold text-coffee-500">Attended ${s.attended} of ${s.held} · Missed ${s.missed} · About ${s.total} this semester</span>
+          <span class="block text-[11px] font-extrabold mt-1" style="color:${colour}">${advice}</span>
+          <span class="block text-[10px] font-bold text-coffee-500 mt-1">${open ? 'Hide dates' : 'Tap to see dates'} <i class="fa-solid fa-chevron-${open ? 'up' : 'down'}"></i></span>
+        </button>
+        ${open ? subjectDetails(s) : ''}
       </div>`;
     }).join('') || '<p class="text-xs text-coffee-400 italic">Add your classes in the Timetable tab first.</p>';
-
-    const { records, extras } = attendance();
-    const entries = [
-      ...Object.entries(records).map(([key, status]) => {
-        const [date, name, start] = key.split('|');
-        return { key, date, name, start, status };
-      }),
-      ...extras.map(x => ({ ...x, extra: x.id }))
-    ].sort((a, b) => b.date.localeCompare(a.date));
-    const LABEL = { missed: 'Missed', cancelled: 'Cancelled', attended: 'Extra class, attended' };
-    document.getElementById('attendanceLog').innerHTML = entries.map(e => `
-      <div class="flex items-center gap-2 py-1.5 border-b border-cream-200 last:border-0">
-        <div class="min-w-0 flex-1">
-          <p class="text-xs font-bold text-coffee-900 break-words">${escapeText(e.name)}</p>
-          <p class="text-[10px] font-bold text-coffee-500">${niceDate(e.date)}${e.start ? ' · ' + formatTimeDisplay(e.start) : ''} · ${e.extra && e.status === 'missed' ? 'Extra class, missed' : LABEL[e.status]}</p>
-        </div>
-        <button type="button" data-undo="${escapeText(e.extra || e.key)}" class="p-2 text-coffee-400 touch-btn" aria-label="Remove"><i class="fa-solid fa-trash-can text-xs"></i></button>
-      </div>`).join('') || '<p class="text-xs text-coffee-400 italic py-1">Nothing missed so far.</p>';
   }
 
   // The class list in the form depends on the date chosen.
   function fillSessionChoices() {
     const date = document.getElementById('attDate').value;
-    const sessions = date && date >= CLASSWORK[0] && date <= CLASSWORK[1] ? collegeDay(date).classes : [];
-    const names = [...new Set(myClasses().map(c => c.name))];
-    document.getElementById('attClass').innerHTML = [
-      ...sessions.map(c => `<option value="s:${c.id}">${escapeText(c.name)} · ${formatTimeDisplay(c.start)}</option>`),
-      ...names.map(n => `<option value="x:${escapeText(n)}">Extra class: ${escapeText(n)}</option>`)
-    ].join('');
-    syncStatusChoices();
-  }
-
-  function syncStatusChoices() {
-    const extra = document.getElementById('attClass').value.startsWith('x:');
-    const select = document.getElementById('attStatus');
-    select.innerHTML = '<option value="missed">I missed it</option>' +
-      (extra ? '<option value="attended">I attended it</option>' : '<option value="cancelled">Class was cancelled</option>');
+    const sessions = date ? collegeDay(date).classes : [];
+    document.getElementById('attClass').innerHTML = sessions.map(c =>
+      `<option value="${c.id}">${escapeText(c.name)}${c.start ? ' · ' + formatTimeDisplay(c.start) : ''}${c.extra ? ' (extra)' : ''}</option>`
+    ).join('') || '<option value="">No classes on this date</option>';
   }
 
   function renderAttendanceTab() {
@@ -1383,45 +1398,88 @@
     field.max = getDayDateKey(new Date());
     if (!field.value) field.value = field.max;
     fillSessionChoices();
+    const names = [...new Set(myClasses().map(c => c.name))];
+    document.getElementById('extraSubject').innerHTML = names.map(n => `<option>${escapeText(n)}</option>`).join('');
+    const extraDate = document.getElementById('extraDate');
+    extraDate.min = CLASSWORK[0];
+    extraDate.max = CLASSWORK[1];
+    if (!extraDate.value) extraDate.value = field.max;
+    renderAttendance();
+  }
+
+  function saveAttendance(data) {
+    trackerData.attendance = data;
+    saveData();
+    renderCollegeCard();
+    fillSessionChoices();
     renderAttendance();
   }
 
   function setUpAttendance() {
     const field = id => document.getElementById(id);
     field('attDate').addEventListener('change', fillSessionChoices);
-    field('attClass').addEventListener('change', syncStatusChoices);
+
     field('attForm').addEventListener('submit', e => {
       e.preventDefault();
       const date = field('attDate').value;
-      const choice = field('attClass').value;
-      const status = field('attStatus').value;
-      if (!date || !choice) return;
       if (date < CLASSWORK[0] || date > getDayDateKey(new Date())) {
         alert('Pick a date between the start of classwork and today.');
         return;
       }
-      if (choice.startsWith('s:')) {
-        const c = collegeDay(date).classes.find(x => x.id === choice.slice(2));
-        setMark(date, c, status);
-      } else {
-        const data = attendance();
-        trackerData.attendance = { ...data, extras: [...data.extras, { id: 'extra_' + Date.now(), date, name: choice.slice(2), status }] };
-        saveData();
-        renderCollegeCard();
+      const c = collegeDay(date).classes.find(x => x.id === field('attClass').value);
+      if (!c) return;
+      openSubject = c.name;
+      setMark(date, c, field('attStatus').value);
+      renderAttendance();
+    });
+
+    field('extraForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = field('extraSubject').value;
+      const date = field('extraDate').value;
+      const start = field('extraStart').value;
+      if (!name || !date || !start) return;
+      if (date < CLASSWORK[0] || date > CLASSWORK[1]) {
+        alert('Pick a date within this semester.');
+        return;
       }
-      renderAttendance();
-    });
-    field('attendanceLog').addEventListener('click', e => {
-      const button = e.target.closest('[data-undo]');
-      if (!button || !confirm('Remove this entry?')) return;
+      if (collegeDay(date).classes.some(c => c.name === name && c.start === start)) {
+        alert('That class is already there for this date and time.');
+        return;
+      }
       const data = attendance();
-      const records = { ...data.records };
-      delete records[button.dataset.undo];
-      trackerData.attendance = { records, extras: data.extras.filter(x => x.id !== button.dataset.undo) };
-      saveData();
-      renderCollegeCard();
-      renderAttendance();
+      openSubject = name;
+      e.target.reset();
+      field('extraSubject').value = name;
+      field('extraDate').value = getDayDateKey(new Date());
+      saveAttendance({ ...data, extras: [...data.extras, { id: 'extra_' + Date.now(), date, name, start }] });
+      alert(`Extra class added for ${niceDate(date)}.`);
     });
+
+    field('attendanceSummary').addEventListener('click', e => {
+      const subject = e.target.closest('[data-subject]');
+      const undo = e.target.closest('[data-undo]');
+      const removeExtra = e.target.closest('[data-remove-extra]');
+      const addExtra = e.target.closest('[data-add-extra]');
+      const data = attendance();
+      if (subject) {
+        openSubject = openSubject === subject.dataset.subject ? '' : subject.dataset.subject;
+        renderAttendance();
+      } else if (addExtra) {
+        field('extraSubject').value = addExtra.dataset.addExtra;
+        field('extraForm').scrollIntoView({ block: 'center' });
+      } else if (undo && confirm('Remove this mark?')) {
+        const records = { ...data.records };
+        delete records[undo.dataset.undo];
+        saveAttendance({ ...data, records });
+      } else if (removeExtra && confirm('Delete this extra class?')) {
+        const extra = data.extras.find(x => x.id === removeExtra.dataset.removeExtra);
+        const records = { ...data.records };
+        delete records[`${extra.date}|${extra.name}|${extra.start || ''}`];
+        saveAttendance({ records, extras: data.extras.filter(x => x !== extra) });
+      }
+    });
+
     field('dayClassList').addEventListener('click', e => {
       const button = e.target.closest('[data-mark]');
       if (!button) return;
